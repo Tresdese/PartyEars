@@ -168,7 +168,7 @@ class _LoginFormState extends State<_LoginForm> {
   }
 
   Future<void> _cambiarServidor() async {
-    final campo = TextEditingController(text: Red.instancia.host);
+    final campo = TextEditingController(text: Red.instancia.servidor);
     final host = await showDialog<String>(
       context: context,
       builder: (contexto) => AlertDialog(
@@ -178,8 +178,8 @@ class _LoginFormState extends State<_LoginForm> {
           autofocus: true,
           keyboardType: TextInputType.url,
           decoration: const InputDecoration(
-            labelText: 'IP de la máquina con el backend',
-            hintText: '10.8.0.6',
+            labelText: 'IP de una PC o https:// del servidor',
+            hintText: 'https://192.168.1.75:8443',
           ),
           onSubmitted: (texto) => Navigator.of(contexto).pop(texto),
         ),
@@ -196,7 +196,7 @@ class _LoginFormState extends State<_LoginForm> {
       ),
     );
     campo.dispose();
-    final limpio = host == null ? '' : hostDeTexto(host);
+    final limpio = host == null ? '' : servidorDeTexto(host);
     if (limpio.isEmpty) return;
     // The saved party code belongs to the old backend's database session.
     await PartyService.olvidar();
@@ -288,7 +288,7 @@ class _LoginFormState extends State<_LoginForm> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                'Servidor: ${Red.instancia.host}',
+                'Servidor: ${Red.instancia.servidor}',
                 style: const TextStyle(color: AppColors.muted, fontSize: 12),
               ),
               TextButton(
@@ -322,13 +322,17 @@ class _LoginFormState extends State<_LoginForm> {
   }
 }
 
-/// Lo que la persona escribe como servidor, reducido al host: acepta "http://10.8.0.6:8001/".
-String hostDeTexto(String texto) {
-  var host = texto.trim();
-  final esquema = host.indexOf('://');
-  if (esquema >= 0) host = host.substring(esquema + 3);
-  host = host.split('/').first.split(':').first;
-  return host.contains(' ') ? '' : host;
+/// Lo que se guarda como servidor: "https://host:puerto" del servidor desplegado, o solo la IP
+/// de una PC de desarrollo (http con un puerto por servicio). Vacío si no es válido.
+String servidorDeTexto(String texto) {
+  var resto = texto.trim();
+  final seguro = resto.startsWith('https://');
+  final esquema = resto.indexOf('://');
+  if (esquema >= 0) resto = resto.substring(esquema + 3);
+  final autoridad = resto.split('/').first;
+  if (autoridad.isEmpty || autoridad.contains(' ')) return '';
+  // The port only counts for https: in development each service has its own fixed port.
+  return seguro ? 'https://$autoridad' : autoridad.split(':').first;
 }
 
 /// CU-02. Lanza ApiException con el mensaje del servidor si el correo o la contraseña fallan.

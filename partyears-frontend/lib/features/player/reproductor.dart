@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:media_kit/media_kit.dart';
 
+import '../../core/network/certificado.dart';
+
 /// Lo que la app necesita de un reproductor de audio (T-53). La sincronización de la party
 /// (T-55) solo usa abrir, irA, posicion y pausar/reproducir; las pruebas de pantallas pueden
 /// usar una implementación falsa.
@@ -30,6 +32,14 @@ abstract class Reproductor {
 
 class ReproductorMediaKit implements Reproductor {
     ReproductorMediaKit() {
+        final ca = CertificadoServidor.ruta;
+        final nativo = _player.platform;
+        // mpv checks HTTPS with its own TLS library instead of Dart's, so it is told about the
+        // server's CA separately (T-22).
+        if (ca != null && nativo is NativePlayer) {
+            unawaited(nativo.setProperty('tls-ca-file', ca));
+            unawaited(nativo.setProperty('tls-verify', 'yes'));
+        }
         _suscripciones.add(_player.stream.error.listen((_) => _fallar()));
         _suscripciones.add(_player.stream.completed.listen((fin) {
             if (fin && !_terminadoCtrl.isClosed) _terminadoCtrl.add(null);

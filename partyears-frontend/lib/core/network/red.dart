@@ -13,13 +13,21 @@ class Red {
     final ApiClient api;
     ApiConfig config;
 
-    /// Host (IP o nombre) de la máquina que corre el backend en este momento.
-    String get host => Uri.parse(config.urlBase(Servicio.auth)).host;
+    /// Servidor actual como se escribe en la app: la IP de una PC de desarrollo (http, un
+    /// puerto por servicio) o la dirección https del servidor desplegado (T-22).
+    String get servidor {
+        final base = Uri.parse(config.urlBase(Servicio.auth));
+        return base.scheme == 'https' ? '${base.scheme}://${base.authority}' : base.host;
+    }
 
     /// The backend moves between machines (the professor picks whose PC runs it), so the host
     /// is chosen in the app and saved instead of fixed when compiling (PARTYEARS_HOST).
-    Future<void> cambiarServidor(String host) async {
-        config = ApiConfig.desdeHost(host.trim());
+    Future<void> cambiarServidor(String servidor) async {
+        final texto = servidor.trim();
+        // https: one address for every service behind the proxy; otherwise a dev PC.
+        config = texto.startsWith('https://')
+            ? ApiConfig.desdeHost(texto.substring('https://'.length), seguro: true)
+            : ApiConfig.desdeHost(texto);
         final cliente = api;
         if (cliente is HttpApiClient) cliente.config = config;
         await config.guardar();
