@@ -1,0 +1,8 @@
+[Unit]
+Description=PartyEars: servicios, eventos y HTTPS
+Wants=partyears@auth.service partyears@music.service partyears@party.service partyears@queue.service
+Wants=partyears@party-eventos.service partyears@queue-eventos.service partyears@logs-eventos.service
+Wants=partyears-proxy.service
+
+[Install]
+WantedBy=default.target
