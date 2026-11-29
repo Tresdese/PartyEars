@@ -1,0 +1,33 @@
+{
+	# The root certificate is installed by hand on each device (README) instead of in this
+	# machine's trust store: that needs root, and the server itself never calls its own HTTPS.
+	skip_install_trust
+	# Port 80 needs root and nothing here speaks plain HTTP; 443 belongs to OpenVPN.
+	auto_https disable_redirects
+}
+
+# The LAN IP instead of a domain: there is none, and VPN clients reach this same address
+# through the 192.168.1.0/24 route that OpenVPN pushes.
+https://192.168.1.75:8443, https://localhost:8443 {
+	# Caddy's own CA instead of Let's Encrypt, which only signs public domain names.
+	tls internal
+
+	handle /api/v1/auth/* {
+		reverse_proxy 127.0.0.1:8001
+	}
+	handle /api/v1/music/* {
+		reverse_proxy 127.0.0.1:8002
+	}
+	handle /api/v1/party/* {
+		reverse_proxy 127.0.0.1:8003
+	}
+	handle /ws/v1/party/* {
+		reverse_proxy 127.0.0.1:8003
+	}
+	handle /api/v1/queue/* {
+		reverse_proxy 127.0.0.1:8004
+	}
+	handle {
+		respond "No existe esta ruta" 404
+	}
+}

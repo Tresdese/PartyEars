@@ -109,3 +109,7 @@ desktop.ini
 pruebas/t31/estado.json
 pruebas/t31/*.csv
 pruebas/t31/*.wav
+
+# Despliegue (T-22): binario de Caddy descargado por instalar.sh
+despliegue/bin/
+partyears-backend/claves/

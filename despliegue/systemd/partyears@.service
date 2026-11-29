@@ -1,0 +1,10 @@
+[Unit]
+Description=PartyEars %i
+PartOf=partyears.target
+
+[Service]
+ExecStart=@RAIZ@/despliegue/servicio.sh %i
+# Always instead of on-failure: if a database container restarts, the service exits and
+# must come back without anyone logging in.
+Restart=always
+RestartSec=3

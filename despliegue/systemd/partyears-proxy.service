@@ -1,0 +1,9 @@
+[Unit]
+Description=PartyEars HTTPS (Caddy)
+PartOf=partyears.target
+
+[Service]
+ExecStart=@RAIZ@/despliegue/bin/caddy run --config @RAIZ@/despliegue/Caddyfile --adapter caddyfile
+ExecReload=@RAIZ@/despliegue/bin/caddy reload --config @RAIZ@/despliegue/Caddyfile --adapter caddyfile
+Restart=always
+RestartSec=3
