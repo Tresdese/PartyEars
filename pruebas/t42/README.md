@@ -20,10 +20,34 @@ evaluación): red local con RTT de hasta 50 ms en el p95. Compruébalo antes con
 |---|---|---|
 | `2026-11-29_2334_wifi.md` | Laptop por WiFi, RTT promedio 305 ms | No vale como evidencia: la red no cumple el entorno de referencia. Hubo 59 sockets cerrados por latidos perdidos (4009) y la party se finalizó sola. |
 | `2026-11-30_0009_desde-servidor.md` | El propio servidor, 10 min | Mide solo la capacidad del servidor: p95 de 129 ms y 0 errores. |
+| `2026-11-30_0025_desde-servidor-auth8.md` | El propio servidor, 10 min, auth con 8 réplicas | Igual que con 4: el login no mejora (ver abajo). |
 
 Falta la corrida de 30 minutos desde una PC por cable en la LAN. Esa es la evidencia válida.
 
-`auth.login` tarda 2.7 s en p50 cuando los 20 clientes inician sesión al mismo tiempo, incluso
-desde el servidor. Es el costo del hash de contraseñas de Django repartido entre 4 réplicas de
-auth. En una demo los inicios de sesión no llegan todos juntos, pero si se exige ese caso, se
-pueden subir las réplicas de auth hasta 8, una por núcleo.
+## Límite conocido: 20 inicios de sesión simultáneos
+
+`auth.login` tarda unos 2.7 s en p50 cuando los 20 clientes inician sesión en el mismo instante,
+incluso desde el propio servidor. Esto rebasa la meta de 2 s de RNF-02 solo en ese caso. Un login
+aislado tarda 0.5 s, y el resto de las operaciones queda por debajo de 200 ms en p95.
+
+La causa es el CPU, no el número de procesos. Cada login gasta 0.42 s en el hash de la contraseña
+(PBKDF2-SHA256 con 870,000 iteraciones, el valor por defecto de Django 5.1). El servidor tiene 4
+núcleos físicos (Intel i5-8250U, 8 hilos), y el hash no aprovecha el hyperthreading:
+
+| Logins simultáneos | Tiempo total |
+|---|---|
+| 1 | 0.52 s |
+| 4 | 0.56 s |
+| 8 | 1.17 s |
+| 20 | 3.11 s |
+
+Por eso pasar auth de 4 a 8 réplicas no cambió nada, y auth se quedó en 4.
+
+No se corrigió porque las opciones tienen costo:
+
+- Bajar las iteraciones debilita todas las contraseñas. Para quedar por debajo de 2 s habría que
+  usar menos de 600,000, que es el mínimo que recomienda OWASP para PBKDF2-SHA256.
+- Cambiar a Argon2 gasta menos CPU con la misma seguridad, pero agrega la dependencia `argon2-cffi`.
+
+En uso normal los inicios de sesión no llegan todos en el mismo segundo, así que este caso solo
+lo produce la prueba, que hace entrar a los 20 clientes a la vez.
