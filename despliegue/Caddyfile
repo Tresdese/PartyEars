@@ -12,22 +12,40 @@ https://192.168.1.75:8443, https://localhost:8443 {
 	# Caddy's own CA instead of Let's Encrypt, which only signs public domain names.
 	tls internal
 
+	# Four replicas per service (servicio.sh): least_conn sends each request to the idlest one.
 	handle /api/v1/auth/* {
-		reverse_proxy 127.0.0.1:8001
+		reverse_proxy 127.0.0.1:8001 127.0.0.1:8011 127.0.0.1:8021 127.0.0.1:8031 {
+			lb_policy least_conn
+		}
 	}
 	handle /api/v1/music/* {
-		reverse_proxy 127.0.0.1:8002
+		reverse_proxy 127.0.0.1:8002 127.0.0.1:8012 127.0.0.1:8022 127.0.0.1:8032 {
+			lb_policy least_conn
+		}
 	}
 	handle /api/v1/party/* {
-		reverse_proxy 127.0.0.1:8003
+		reverse_proxy 127.0.0.1:8003 127.0.0.1:8013 127.0.0.1:8023 127.0.0.1:8033 {
+			lb_policy least_conn
+		}
 	}
+	# Only the first replica instead of all: it keeps each user's open sockets in memory.
 	handle /ws/v1/party/* {
 		reverse_proxy 127.0.0.1:8003
 	}
 	handle /api/v1/queue/* {
-		reverse_proxy 127.0.0.1:8004
+		reverse_proxy 127.0.0.1:8004 127.0.0.1:8014 127.0.0.1:8024 127.0.0.1:8034 {
+			lb_policy least_conn
+		}
 	}
 	handle {
 		respond "No existe esta ruta" 404
+	}
+}
+
+# queue asks party for members and permissions on every shared-queue operation: through here
+# instead of straight to 8003, so those calls are spread over the party replicas too.
+http://127.0.0.1:8010 {
+	reverse_proxy 127.0.0.1:8003 127.0.0.1:8013 127.0.0.1:8023 127.0.0.1:8033 {
+		lb_policy least_conn
 	}
 }

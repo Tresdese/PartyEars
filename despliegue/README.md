@@ -4,12 +4,19 @@ El backend corre en el servidor Xubuntu (`<servidor>` en esta guía). La única 
 red es **HTTPS/WSS en `https://<servidor>:8443`** (RNF-05). El puerto 443 lo usa OpenVPN.
 
 ```
-cliente ──HTTPS/WSS :8443──> Caddy ──HTTP 127.0.0.1──> auth :8001
-                                                       music :8002
-                                                       party :8003 (también WebSocket)
-                                                       queue :8004
+cliente ──HTTPS/WSS :8443──> Caddy ──HTTP 127.0.0.1──> auth :8001 :8011 :8021 :8031
+                                                       music :8002 :8012 :8022 :8032
+                                                       party :8003 :8013 :8023 :8033 (WebSocket solo en :8003)
+                                                       queue :8004 :8014 :8024 :8034
                              workers: party-eventos, queue-eventos, logs-eventos (RabbitMQ)
 ```
+
+Cada servicio HTTP corre en 4 réplicas y Caddy manda cada petición a la menos ocupada. Un
+solo proceso de Daphne atiende una petición a la vez, porque Django corre las vistas síncronas en
+un único hilo bajo ASGI, y eso hacía que no se cumpliera RNF-01 con 20 clientes. Las réplicas no
+comparten memoria: la concurrencia se resuelve con bloqueos en PostgreSQL y los eventos van por
+Redis. El WebSocket de party queda en una sola réplica (`:8003`), que guarda en memoria los sockets
+abiertos de cada usuario. `queue` llega a party por `http://127.0.0.1:8010`, que también reparte.
 
 Los servicios escuchan solo en `127.0.0.1`: desde otra máquina no se llega a ellos sin pasar
 por HTTPS. Las bases PostgreSQL no pasan por el proxy; quién llega a ellas lo decide el firewall del
@@ -39,7 +46,8 @@ sudo ufw allow from <red-local> to any port 8443 proto tcp
 
 El `.env` ya existente no se sobrescribe. Para regenerarlo: `./despliegue/generar-env.sh`.
 Un `.env` anterior a la `SECRET_KEY` hace que los servicios no arranquen
-(`Falta la variable SECRET_KEY`): regenéralo con ese mismo comando.
+(`Falta la variable SECRET_KEY`), y uno con `PARTY_URL=http://127.0.0.1:8003` no reparte las
+consultas de queue a party: regenéralo con ese mismo comando.
 
 ## Operar
 
