@@ -200,7 +200,7 @@ def informe(medidas, args, inicio, duracion_s):
         f'- Servidor: `{args.servidor}`. Clientes: {args.clientes} en una party. '
         f'Duración: {duracion_s / 60:.1f} min.',
         f'- Respuesta REST, p95 de {len(todas)} peticiones: **{p95_respuesta:.0f} ms** '
-        f'(meta {META_RESPUESTA_MS} ms, RNF-01): {veredicto(p95_respuesta, META_RESPUESTA_MS)}.',
+        f'(meta {META_RESPUESTA_MS} ms, RNF-02): {veredicto(p95_respuesta, META_RESPUESTA_MS)}.',
         f'- Propagación de `cola.actualizada`, p95 de {len(medidas.propagaciones)} de {esperadas} '
         f'esperadas: **{p95_propagacion or 0:.0f} ms** (meta {META_PROPAGACION_MS} ms, RNF-02): '
         f'{veredicto(p95_propagacion, META_PROPAGACION_MS)}.',
