@@ -1,7 +1,7 @@
 # Despliegue en el servidor (T-22)
 
-El backend corre en el equipo Xubuntu (192.168.1.75). La única entrada desde la red es
-**HTTPS/WSS en `https://192.168.1.75:8443`** (RNF-05). El puerto 443 lo usa OpenVPN.
+El backend corre en el servidor Xubuntu (`<servidor>` en esta guía). La única entrada desde la
+red es **HTTPS/WSS en `https://<servidor>:8443`** (RNF-05). El puerto 443 lo usa OpenVPN.
 
 ```
 cliente ──HTTPS/WSS :8443──> Caddy ──HTTP 127.0.0.1──> auth :8001
@@ -12,12 +12,12 @@ cliente ──HTTPS/WSS :8443──> Caddy ──HTTP 127.0.0.1──> auth :800
 ```
 
 Los servicios escuchan solo en `127.0.0.1`: desde otra máquina no se llega a ellos sin pasar
-por HTTPS. Las bases PostgreSQL (5441 a 5446) siguen abiertas a la LAN y a la VPN para
-desarrollar; eso es una decisión del equipo, no un descuido.
+por HTTPS. Las bases PostgreSQL no pasan por el proxy; quién llega a ellas lo decide el firewall del
+servidor.
 
 ## Instalar o actualizar
 
-En el servidor, con el usuario `tresdesexubuntu`:
+En el servidor, con el usuario que corre los servicios:
 
 ```bash
 git clone -b staging https://github.com/Tresdese/PartyEars.git ~/partyears-servidor  # solo la primera vez
@@ -25,19 +25,21 @@ cd ~/partyears-servidor && git pull && ./despliegue/instalar.sh
 ```
 
 `instalar.sh` crea el `venv`, instala dependencias, genera las llaves JWT del servidor
-(`partyears-backend/claves/`), escribe el `.env` desde los secretos de
-`/srv/compartido/partyears/` (`generar-env.sh`), descarga Caddy con su suma de verificación e
+(`partyears-backend/claves/`), escribe el `.env` con una `SECRET_KEY` nueva y los secretos de la
+carpeta `PARTYEARS_SECRETOS` (`generar-env.sh`), descarga Caddy con su suma de verificación e
 instala los servicios de usuario de systemd. Se puede correr las veces que haga falta.
 
 Requisitos que piden `sudo`, una sola vez:
 
 ```bash
-sudo loginctl enable-linger tresdesexubuntu      # que los servicios sigan sin sesión abierta
+sudo loginctl enable-linger "$USER"              # que los servicios sigan sin sesión abierta
 sudo apt install -y postgresql-client            # pg_dump y pg_restore
-sudo ufw allow from 192.168.1.0/24 to any port 8443 proto tcp
+sudo ufw allow from <red-local> to any port 8443 proto tcp
 ```
 
 El `.env` ya existente no se sobrescribe. Para regenerarlo: `./despliegue/generar-env.sh`.
+Un `.env` anterior a la `SECRET_KEY` hace que los servicios no arranquen
+(`Falta la variable SECRET_KEY`): regenéralo con ese mismo comando.
 
 ## Operar
 
@@ -58,13 +60,13 @@ WebSocket y el reproductor sin instalar nada en el dispositivo.
 Si se borra `~/.local/share/caddy`, Caddy crea otra autoridad y **todas las apps dejan de
 conectar** hasta copiar el nuevo `root.crt` a `assets/` y volver a compilar.
 
-Para probar desde una terminal: `curl --cacert root.crt https://192.168.1.75:8443/api/v1/music/canciones`
+Para probar desde una terminal: `curl --cacert root.crt https://<servidor>:8443/api/v1/music/canciones`
 (responde `401 TOKEN_INVALIDO`: llegó a Django).
 
 ## Respaldo y restauración (RNF-08)
 
 El respaldo diario ya existía antes de T-22: timer de systemd a las 03:00 sobre las 6 bases,
-en `/var/backups/partyears/` (ver `DECISIONES.md` en `/srv/compartido/partyears/`).
+en `/var/backups/partyears/` (ver `DECISIONES.md` en la carpeta de secretos del servidor).
 
 `./despliegue/probar-restauracion.sh` mide un respaldo y una restauración completos sin tocar
 las bases reales: restaura cada una en una base temporal, compara las filas tabla por tabla y
@@ -75,7 +77,7 @@ No cubre los archivos de audio del catálogo ni copia los respaldos a otro equip
 
 ## Pendiente
 
-- Archivos de audio del catálogo en `MUSIC_MEDIA_ROOT` (`/mnt/datos/partyears/musica`). Sin
+- Archivos de audio del catálogo en `MUSIC_MEDIA_ROOT`. Sin
   ellos la búsqueda no muestra canciones: `music` oculta las que no puede reproducir.
 - Probar el reproductor de la app con HTTPS en Windows, Linux y Android: usa mpv, que valida el
   certificado con su propia biblioteca TLS. La red de Dart (HTTP y WebSocket) sí está probada.

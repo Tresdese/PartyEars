@@ -47,7 +47,7 @@ def database(service):
     }
 
 
-SECRET_KEY = 'django-insecure-sh=wos8z2mwc1ivff@^@$e*p=_!!i^t5r$7$tu(2ymu^pyj=s2'
+SECRET_KEY = env('SECRET_KEY')
 
 DEBUG = True
 
