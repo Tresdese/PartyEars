@@ -12,10 +12,9 @@ https://192.168.1.75:8443, https://localhost:8443 {
 	# Caddy's own CA instead of Let's Encrypt, which only signs public domain names.
 	tls internal
 
-	# Four replicas per service, eight for auth (servicio.sh): least_conn sends each request to the
-	# idlest one.
+	# Four replicas per service (servicio.sh): least_conn sends each request to the idlest one.
 	handle /api/v1/auth/* {
-		reverse_proxy 127.0.0.1:8001 127.0.0.1:8011 127.0.0.1:8021 127.0.0.1:8031 127.0.0.1:8041 127.0.0.1:8051 127.0.0.1:8061 127.0.0.1:8071 {
+		reverse_proxy 127.0.0.1:8001 127.0.0.1:8011 127.0.0.1:8021 127.0.0.1:8031 {
 			lb_policy least_conn
 		}
 	}
