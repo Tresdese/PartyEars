@@ -4,6 +4,8 @@ Wants=partyears@auth.service partyears@music.service partyears@party.service par
 Wants=partyears@auth-2.service partyears@music-2.service partyears@party-2.service partyears@queue-2.service
 Wants=partyears@auth-3.service partyears@music-3.service partyears@party-3.service partyears@queue-3.service
 Wants=partyears@auth-4.service partyears@music-4.service partyears@party-4.service partyears@queue-4.service
+# auth gets one replica per core instead of four: each login spends ~0.5 s of CPU on the password hash.
+Wants=partyears@auth-5.service partyears@auth-6.service partyears@auth-7.service partyears@auth-8.service
 Wants=partyears@party-eventos.service partyears@queue-eventos.service partyears@logs-eventos.service
 Wants=partyears-proxy.service
 
