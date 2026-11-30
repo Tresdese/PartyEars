@@ -101,7 +101,7 @@ class Cliente:
                                          cuerpo={'token_renovacion': self.renovacion})
         if estado == 200:
             self.token, self.renovacion = datos['token_acceso'], datos['token_renovacion']
-            await self.ws.send_json({'tipo': 'autenticar', 'datos': {'token': self.token}})
+            await self.enviar({'tipo': 'autenticar', 'datos': {'token': self.token}})
 
     async def conectar(self, party_id):
         url = self.servidor.replace('https://', 'wss://') + f'/ws/v1/party/parties/{party_id}/'
@@ -124,9 +124,19 @@ class Cliente:
             if enviado is not None:
                 self.medidas.propagaciones.append(ahora_ms() - enviado)
 
+    async def enviar(self, mensaje):
+        # A socket the server closed is a result of the test, not a reason to stop the others.
+        try:
+            await self.ws.send_json(mensaje)
+            return True
+        except aiohttp.ClientConnectionResetError:
+            self.medidas.error('ws.envio', ('socket cerrado', self.ws.close_code))
+            return False
+
     async def latir(self, fin):
         while time.monotonic() < fin:
-            await self.ws.send_json({'tipo': 'latido'})
+            if not await self.enviar({'tipo': 'latido'}):
+                return
             await asyncio.sleep(LATIDO_S)
 
     async def renovar_seguido(self, fin):
