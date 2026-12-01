@@ -27,6 +27,8 @@ PAUSA_CONSULTAS_S = (3, 7)
 AGREGAR_CADA_S = 10
 META_RESPUESTA_MS = 2000
 META_PROPAGACION_MS = 1000
+DRENAJE_S = 5  # Wait for late events before counting the missing ones.
+SALIDA = Path(__file__).parent / 'resultados'
 
 
 def ahora_ms():
@@ -38,7 +40,7 @@ class Medidas:
         self.respuestas = {}  # operation -> [ms]
         self.errores = {}  # operation -> [(status or exception, message)]
         self.envios = {}  # queue version -> ms when the host sent the change
-        self.propagaciones = []
+        self.propagaciones = {}  # (version, client) -> ms; a key stops duplicates counting twice
 
     def respuesta(self, operacion, ms):
         self.respuestas.setdefault(operacion, []).append(ms)
@@ -67,10 +69,16 @@ class Cliente:
         try:
             async with self.sesion.request(metodo, f'{self.servidor}{ruta}', json=cuerpo,
                                            headers=cabeceras, ssl=self.ssl) as respuesta:
-                datos = await respuesta.json(content_type=None) if respuesta.content_length != 0 else None
+                texto = await respuesta.text()
                 ms = ahora_ms() - inicio
+                try:
+                    datos = json.loads(texto) if texto else None
+                except json.JSONDecodeError:
+                    # A proxy or Django error page under load is a failed request, not a crash.
+                    self.medidas.error(operacion, (respuesta.status, 'respuesta no JSON'))
+                    return None, None
                 if respuesta.status not in esperado:
-                    self.medidas.error(operacion, (respuesta.status, (datos or {}).get('codigo')))
+                    self.medidas.error(operacion, (respuesta.status, datos.get('codigo') if isinstance(datos, dict) else None))
                     return respuesta.status, datos
                 self.medidas.respuesta(operacion, ms)
                 return respuesta.status, datos
@@ -120,9 +128,10 @@ class Cliente:
             evento = json.loads(mensaje.data)
             if evento.get('tipo') != 'cola.actualizada' or anfitrion:
                 continue
-            enviado = self.medidas.envios.get(evento.get('version'))
+            version = evento.get('version')
+            enviado = self.medidas.envios.get(version)
             if enviado is not None:
-                self.medidas.propagaciones.append(ahora_ms() - enviado)
+                self.medidas.propagaciones.setdefault((version, self.nombre), ahora_ms() - enviado)
 
     async def enviar(self, mensaje):
         # A socket the server closed is a result of the test, not a reason to stop the others.
@@ -165,10 +174,14 @@ class Cliente:
                                             'queue.cola_compartida')
             if estado != 200:
                 continue
-            self.medidas.envios[cola['version'] + 1] = ahora_ms()
-            await self.pedir('POST', f'/api/v1/queue/parties/{party_id}/cola/elementos',
-                             'queue.agregar_compartida', esperado=(201,),
-                             cuerpo={'recurso_audio_id': str(uuid.uuid4())})
+            version = cola['version'] + 1
+            self.medidas.envios[version] = ahora_ms()
+            estado, _ = await self.pedir('POST', f'/api/v1/queue/parties/{party_id}/cola/elementos',
+                                         'queue.agregar_compartida', esperado=(201,),
+                                         cuerpo={'recurso_audio_id': str(uuid.uuid4())})
+            if estado != 201:
+                # A change that never happened must not count as an expected event.
+                del self.medidas.envios[version]
 
 
 def percentil(valores, p):
@@ -176,6 +189,18 @@ def percentil(valores, p):
         return None
     ordenados = sorted(valores)
     return ordenados[min(len(ordenados) - 1, int(round(p / 100 * (len(ordenados) - 1))))]
+
+
+def cifra(valor):
+    if valor is None:
+        return 'sin datos'
+    return '∞' if valor == float('inf') else f'{valor:.0f}'
+
+
+def veredicto(valor, meta):
+    if valor is None:
+        return 'sin datos'
+    return 'cumple' if valor <= meta else 'NO cumple'
 
 
 def informe(medidas, args, inicio, duracion_s):
@@ -187,22 +212,23 @@ def informe(medidas, args, inicio, duracion_s):
                      f'{percentil(valores, 95):.0f} | {max(valores):.0f} | '
                      f'{len(medidas.errores.get(operacion, []))} |')
     p95_respuesta = percentil(todas, 95)
-    p95_propagacion = percentil(medidas.propagaciones, 95)
+    recibidas = list(medidas.propagaciones.values())
     esperadas = len(medidas.envios) * (args.clientes - 1)
+    faltantes = max(0, esperadas - len(recibidas))
+    # A lost event is a failed delivery: it counts as infinitely late, never as left out.
+    p95_propagacion = percentil(recibidas + [float('inf')] * faltantes, 95)
     errores = sum(len(v) for v in medidas.errores.values())
-
-    def veredicto(valor, meta):
-        return 'sin datos' if valor is None else ('cumple' if valor <= meta else 'NO cumple')
 
     lineas = [
         f'# T-42: prueba de carga ({inicio:%Y-%m-%d %H:%M})',
         '',
         f'- Servidor: `{args.servidor}`. Clientes: {args.clientes} en una party. '
         f'Duración: {duracion_s / 60:.1f} min.',
-        f'- Respuesta REST, p95 de {len(todas)} peticiones: **{p95_respuesta:.0f} ms** '
+        f'- Respuesta REST, p95 de {len(todas)} peticiones: **{cifra(p95_respuesta)} ms** '
         f'(meta {META_RESPUESTA_MS} ms, RNF-02): {veredicto(p95_respuesta, META_RESPUESTA_MS)}.',
-        f'- Propagación de `cola.actualizada`, p95 de {len(medidas.propagaciones)} de {esperadas} '
-        f'esperadas: **{p95_propagacion or 0:.0f} ms** (meta {META_PROPAGACION_MS} ms, RNF-02): '
+        f'- Propagación de `cola.actualizada`: llegaron {len(recibidas)} de {esperadas} entregas '
+        f'esperadas ({faltantes} perdidas, cuentan como fallo). p95: **{cifra(p95_propagacion)} ms** '
+        f'(meta {META_PROPAGACION_MS} ms, RNF-02): '
         f'{veredicto(p95_propagacion, META_PROPAGACION_MS)}.',
         f'- Errores: {errores}.',
         '',
@@ -256,6 +282,7 @@ async def principal(args):
             trabajos += [c.latir(fin), c.renovar_seguido(fin), c.consultar(party['id'], fin)]
         await asyncio.gather(*trabajos)
         duracion = time.monotonic() - comienzo
+        await asyncio.sleep(DRENAJE_S)
 
         await anfitrion.pedir('POST', f'/api/v1/party/parties/{party["id"]}/finalizar',
                               'party.finalizar', esperado=(200, 204))
@@ -266,8 +293,8 @@ async def principal(args):
             e.cancel()
 
     texto = informe(medidas, args, inicio, duracion)
-    salida = Path(args.salida) / f'{inicio:%Y-%m-%d_%H%M}.md'
-    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida = SALIDA / f'{inicio:%Y-%m-%d_%H%M}.md'
+    SALIDA.mkdir(parents=True, exist_ok=True)
     salida.write_text(texto, encoding='utf-8')
     print(texto)
     print(f'Informe guardado en {salida}')
@@ -279,5 +306,4 @@ if __name__ == '__main__':
     parser.add_argument('--ca', required=True, help='Certificado raíz del servidor (partyears-ca.crt).')
     parser.add_argument('--clientes', type=int, default=20)
     parser.add_argument('--minutos', type=float, default=30)
-    parser.add_argument('--salida', default=str(Path(__file__).parent / 'resultados'))
     asyncio.run(principal(parser.parse_args()))
