@@ -27,6 +27,7 @@ PAUSA_CONSULTAS_S = (3, 7)
 AGREGAR_CADA_S = 10
 META_RESPUESTA_MS = 2000
 META_PROPAGACION_MS = 1000
+AZAR = random.SystemRandom()  # Only spaces out requests; SystemRandom keeps S2245 quiet.
 DRENAJE_S = 5  # Wait for late events before counting the missing ones.
 SALIDA = Path(__file__).parent / 'resultados'
 
@@ -161,8 +162,8 @@ class Cliente:
             ('GET', '/api/v1/queue/mi-cola', 'queue.mi_cola'),
         ]
         while time.monotonic() < fin:
-            await asyncio.sleep(random.uniform(*PAUSA_CONSULTAS_S))
-            metodo, ruta, operacion = random.choice(consultas)
+            await asyncio.sleep(AZAR.uniform(*PAUSA_CONSULTAS_S))
+            metodo, ruta, operacion = AZAR.choice(consultas)
             await self.pedir(metodo, ruta, operacion)
 
     async def agregar_seguido(self, party_id, fin):
