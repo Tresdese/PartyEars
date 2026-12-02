@@ -1,4 +1,4 @@
-package com.example.partyears_frontend
+package mx.uv.partyears
 
 import io.flutter.embedding.android.FlutterActivity
 

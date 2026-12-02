@@ -16,6 +16,11 @@ void main() {
         expect(servidorDeTexto('https://'), '');
     });
 
+    test('PARTYEARS_HOST acepta también el servidor desplegado', () {
+        expect(ApiConfig.desdeTexto('https://192.168.1.75:8443').urlBase(Servicio.auth), 'https://192.168.1.75:8443');
+        expect(ApiConfig.desdeTexto('10.8.0.6').urlBase(Servicio.auth), 'http://10.8.0.6:8001');
+    });
+
     group('cambiar de servidor', () {
         setUp(() async {
             TestWidgetsFlutterBinding.ensureInitialized();

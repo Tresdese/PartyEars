@@ -92,11 +92,12 @@ Instala las herramientas de compilación:
 
 ```bash
 sudo apt update
-sudo apt install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev libmpv-dev
+sudo apt install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev libmpv-dev \
+    libsecret-1-dev libjsoncpp-dev
 flutter doctor -v
 ```
 
-El reproductor (`media_kit`) usa **libmpv**: `libmpv-dev` se necesita para compilar y `libmpv2` (o el paquete `mpv`) para ejecutar la app. En Windows y Android la librería viene incluida en la compilación.
+El reproductor (`media_kit`) usa **libmpv**: `libmpv-dev` se necesita para compilar y `libmpv2` (o el paquete `mpv`) para ejecutar la app. En Windows y Android la librería viene incluida en la compilación. `libsecret-1-dev` y `libjsoncpp-dev` los pide el guardado seguro del token (`flutter_secure_storage`).
 
 Compila el destino Linux **desde Linux** y el destino Windows **desde Windows**.
 
@@ -211,6 +212,36 @@ Sin los tokens, la prueba se omite.
 - Presiona **`R`** para **Hot Restart**.
 - Presiona **`q`** para salir, o **Ctrl + C** para detener la ejecución.
 
+### Generar los paquetes para repartir (T-61)
+
+Cada paquete se genera en su propia plataforma: Windows en Windows, y Linux y Android en Linux (o Android también en Windows). `PARTYEARS_SIMULADO=false` asegura que la app use el servidor real y no el backend falso en memoria de las pruebas, donde las cuentas y canciones desaparecen al cerrarla. `PARTYEARS_HOST` es el servidor con el que abre la app la primera vez; quien la use puede cambiarlo en la pantalla de inicio de sesión.
+
+```bash
+SERVIDOR=https://192.168.1.75:8443
+
+# Linux: carpeta portable comprimida
+flutter build linux --release --dart-define=PARTYEARS_SIMULADO=false --dart-define=PARTYEARS_HOST=$SERVIDOR
+tar -czf PartyEars-linux-x64.tar.gz -C build/linux/x64/release bundle
+
+# Android: APK para instalar directo en el teléfono
+flutter build apk --release --dart-define=PARTYEARS_SIMULADO=false --dart-define=PARTYEARS_HOST=$SERVIDOR
+cp build/app/outputs/flutter-apk/app-release.apk PartyEars-android.apk
+```
+
+```powershell
+# Windows (PowerShell)
+flutter build windows --release --dart-define=PARTYEARS_SIMULADO=false --dart-define=PARTYEARS_HOST=https://192.168.1.75:8443
+Compress-Archive build\windows\x64\runner\Release\* PartyEars-windows-x64.zip
+```
+
+Para usarlos:
+
+- **Linux:** descomprimir y ejecutar `bundle/partyears_frontend`. El equipo necesita `libmpv2`, `libsecret-1-0`, `libjsoncpp` y GTK 3 (`sudo apt install libmpv2 libsecret-1-0 libjsoncpp26 libgtk-3-0`).
+- **Windows:** descomprimir y ejecutar `partyears_frontend.exe`. No necesita instalar nada más.
+- **Android:** copiar el APK al teléfono y abrirlo; Android pide permitir la instalación de fuentes desconocidas. El APK va firmado con la llave de depuración, así que sirve para instalarlo a mano, no para publicarlo en una tienda.
+
+El paquete de la app es `mx.uv.partyears`. Un teléfono con una compilación anterior (`com.example.partyears_frontend`) la ve como otra app: hay que desinstalar la vieja y volver a iniciar sesión.
+
 ## 5. Estructura modular del código
 
 El código de Flutter está dentro de `lib/`:
@@ -256,14 +287,13 @@ Al añadir funcionalidades reales, cada módulo podrá incorporar sus propias ca
 
 El backend Django se encuentra en `../partyears-backend/`; sigue **su propio `README.md`** para instalar Python, dependencias, variables de entorno, PostgreSQL y ejecutar el servidor.
 
-**Actualmente el prototipo Flutter funciona de forma local y no necesita iniciar Django** para mostrar las ventanas de demostración. Cuando se integre la API, el equipo deberá documentar los endpoints y la forma de configurar la URL del servidor.
+La app se conecta al servidor que se elige en la pantalla de inicio de sesión: la IP de una PC de desarrollo (HTTP, un puerto por servicio) o la dirección del servidor desplegado, `https://192.168.1.75:8443` (ver `../despliegue/README.md`). El valor inicial sale de `--dart-define=PARTYEARS_HOST=...`, y si no se da es `localhost`. Con `--dart-define=PARTYEARS_SIMULADO=true` la app usa un backend falso en memoria, sin servidor; lo que se haga ahí (cuentas incluidas) se pierde al cerrarla. Los endpoints están en `../docs/contrato-api.md`.
 
 Ten en cuenta que:
 
 - `localhost` dentro de Android se refiere al **teléfono**, no al equipo que ejecuta Django.
 - Para probar desde un teléfono en la misma red, se utilizará una dirección alcanzable del servidor y Django deberá aceptar las conexiones correspondientes.
 - El frontend **no debe conectarse directamente a PostgreSQL** ni incluir contraseñas, tokens permanentes o claves privadas en el código fuente.
-- **No existe todavía una variable `API_BASE_URL` implementada en el prototipo**: no basta con añadir un `.env` o un parámetro para que se conecte automáticamente.
 
 ## 7. Flujo de trabajo para colaboradores
 
