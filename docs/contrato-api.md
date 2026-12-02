@@ -687,7 +687,6 @@ En `voz.senal` el cliente manda `para`; el servidor agrega `de` y solo lo reenv�
 | Tema | Sección | Responsable |
 |---|---|---|
 | Revocación de sesión con JWT (RF-04) | 1.3 | Axel y Darlington |
-| Nombres de usuario en `party` | 2.5 | Axel |
 | Vigencia del código de party | 4.1.1 | Mariana |
 | Quién puede avisar el fin de canción (tras T-14) | 5.3 | Darlington |
 | Límite de desfase y corrección | 5.3 | Darlington |
