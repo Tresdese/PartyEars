@@ -1,0 +1,91 @@
+# Despliegue en el servidor (T-22)
+
+El backend corre en el servidor Xubuntu (`<servidor>` en esta guía). La única entrada desde la
+red es **HTTPS/WSS en `https://<servidor>:8443`** (RNF-05). El puerto 443 lo usa OpenVPN.
+
+```
+cliente ──HTTPS/WSS :8443──> Caddy ──HTTP 127.0.0.1──> auth :8001 :8011 :8021 :8031
+                                                       music :8002 :8012 :8022 :8032
+                                                       party :8003 :8013 :8023 :8033 (WebSocket solo en :8003)
+                                                       queue :8004 :8014 :8024 :8034
+                             workers: party-eventos, queue-eventos, logs-eventos (RabbitMQ)
+```
+
+Cada servicio HTTP corre en 4 réplicas y Caddy manda cada petición a la menos ocupada. Un
+solo proceso de Daphne atiende una petición a la vez, porque Django corre las vistas síncronas en
+un único hilo bajo ASGI, y eso hacía que no se cumpliera RNF-01 con 20 clientes. Las réplicas no
+comparten memoria: la concurrencia se resuelve con bloqueos en PostgreSQL y los eventos van por
+Redis. El WebSocket de party queda en una sola réplica (`:8003`), que guarda en memoria los sockets
+abiertos de cada usuario. `queue` llega a party por `http://127.0.0.1:8010`, que también reparte.
+
+Los servicios escuchan solo en `127.0.0.1`: desde otra máquina no se llega a ellos sin pasar
+por HTTPS. Las bases PostgreSQL no pasan por el proxy; quién llega a ellas lo decide el firewall del
+servidor.
+
+## Instalar o actualizar
+
+En el servidor, con el usuario que corre los servicios:
+
+```bash
+git clone -b staging https://github.com/Tresdese/PartyEars.git ~/partyears-servidor  # solo la primera vez
+cd ~/partyears-servidor && git pull && ./despliegue/instalar.sh
+```
+
+`instalar.sh` crea el `venv`, instala dependencias, genera las llaves JWT del servidor
+(`partyears-backend/claves/`), escribe el `.env` con una `SECRET_KEY` nueva y los secretos de la
+carpeta `PARTYEARS_SECRETOS` (`generar-env.sh`), descarga Caddy con su suma de verificación e
+instala los servicios de usuario de systemd. Se puede correr las veces que haga falta.
+
+Requisitos que piden `sudo`, una sola vez:
+
+```bash
+sudo loginctl enable-linger "$USER"              # que los servicios sigan sin sesión abierta
+sudo apt install -y postgresql-client            # pg_dump y pg_restore
+sudo ufw allow from <red-local> to any port 8443 proto tcp
+```
+
+El `.env` ya existente no se sobrescribe. Para regenerarlo: `./despliegue/generar-env.sh`.
+Un `.env` anterior a la `SECRET_KEY` hace que los servicios no arranquen
+(`Falta la variable SECRET_KEY`), y uno con `PARTY_URL=http://127.0.0.1:8003` no reparte las
+consultas de queue a party: regenéralo con ese mismo comando.
+
+## Operar
+
+```bash
+systemctl --user list-units 'partyears*'          # estado
+journalctl --user -u partyears@party -f           # registro de un servicio
+systemctl --user restart partyears.target         # reiniciar todo
+systemctl --user stop partyears.target            # detener todo
+```
+
+## Certificado
+
+No hay dominio público, así que Caddy firma con su propia autoridad. El certificado raíz está
+en `~/.local/share/caddy/pki/authorities/local/root.crt` (vence en 2036) y una copia va dentro
+de la app (`partyears-frontend/assets/partyears-ca.crt`): la app confía en él para HTTP,
+WebSocket y el reproductor sin instalar nada en el dispositivo.
+
+Si se borra `~/.local/share/caddy`, Caddy crea otra autoridad y **todas las apps dejan de
+conectar** hasta copiar el nuevo `root.crt` a `assets/` y volver a compilar.
+
+Para probar desde una terminal: `curl --cacert root.crt https://<servidor>:8443/api/v1/music/canciones`
+(responde `401 TOKEN_INVALIDO`: llegó a Django).
+
+## Respaldo y restauración (RNF-08)
+
+El respaldo diario ya existía antes de T-22: timer de systemd a las 03:00 sobre las 6 bases,
+en `/var/backups/partyears/` (ver `DECISIONES.md` en la carpeta de secretos del servidor).
+
+`./despliegue/probar-restauracion.sh` mide un respaldo y una restauración completos sin tocar
+las bases reales: restaura cada una en una base temporal, compara las filas tabla por tabla y
+la borra. Medición del 28 nov 2026: **9 s** para las 6 bases (meta: menos de 30 min), todas
+iguales. Las bases todavía son pequeñas (unas 1,500 filas).
+
+No cubre los archivos de audio del catálogo ni copia los respaldos a otro equipo.
+
+## Pendiente
+
+- Archivos de audio del catálogo en `MUSIC_MEDIA_ROOT`. Sin
+  ellos la búsqueda no muestra canciones: `music` oculta las que no puede reproducir.
+- Probar el reproductor de la app con HTTPS en Windows, Linux y Android: usa mpv, que valida el
+  certificado con su propia biblioteca TLS. La red de Dart (HTTP y WebSocket) sí está probada.

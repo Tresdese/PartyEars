@@ -14,6 +14,7 @@ set +a
 
 umask 077
 cat > "$raiz/partyears-backend/.env" <<EOF
+SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')
 DB_HOST=127.0.0.1
 ALLOWED_HOSTS=192.168.1.75
 
@@ -37,7 +38,7 @@ JWT_CLAVE_PRIVADA_ARCHIVO=claves/privada.pem
 JWT_CLAVE_PUBLICA_ARCHIVO=claves/publica.pem
 
 REDIS_URL=redis://:$REDIS_PASSWORD@127.0.0.1:6379/0
-PARTY_URL=http://127.0.0.1:8003
+PARTY_URL=http://127.0.0.1:8010
 MUSIC_MEDIA_ROOT=$musica
 
 PARTY_RABBITMQ_URL=amqp://party_svc:$RABBIT_PASS_PARTY@127.0.0.1:5672/partyears

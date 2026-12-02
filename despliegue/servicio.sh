@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts one piece of the backend for systemd (T-22): a web service or an event worker.
-# Usage: servicio.sh <auth|music|party|queue|party-eventos|queue-eventos|logs-eventos>
+# Usage: servicio.sh <auth|music|party|queue>[-<réplica 2..4>] | <party|queue|logs>-eventos
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/../partyears-backend"
 
@@ -13,11 +13,17 @@ case "$1" in
     logs-eventos) export DJANGO_SETTINGS_MODULE=config.settings.logs; exec $py manage.py consumir_eventos ;;
 esac
 
-servicio=$1
-puerto=${PUERTOS[$servicio]:?"servicio desconocido: $servicio"}
+# Replicas instead of one process: Django runs sync views on a single thread under ASGI, so
+# one Daphne serves one request at a time (RNF-01). Replica N listens on the base port + 10*(N-1).
+servicio=${1%-[2-9]}
+replica=1
+[ "$servicio" = "$1" ] || replica=${1##*-}
+base=${PUERTOS[$servicio]:?"servicio desconocido: $servicio"}
+puerto=$((base + 10 * (replica - 1)))
 export DJANGO_SETTINGS_MODULE="config.settings.$servicio"
 
-if [ "$servicio" = party ]; then
+# Only the first party replica: it is the one holding the WebSockets.
+if [ "$1" = party ]; then
     # Whoever was inside when the previous process stopped would stay "connected" forever,
     # because the 15 s silence timer died with that process.
     $py manage.py cerrar_desconectados
