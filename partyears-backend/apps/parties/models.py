@@ -22,6 +22,7 @@ class MiembroParty(models.Model):
     id = models.BigAutoField(primary_key=True)
     party = models.ForeignKey(Party, on_delete=models.DO_NOTHING, db_column='party_id', related_name='miembros')
     usuario_id = models.UUIDField()
+    nombre_usuario = models.CharField(max_length=40, null=True)
     puede_aportar = models.BooleanField(default=False)
     puede_modificar_cola = models.BooleanField(default=False)
     estado = models.CharField(max_length=12, default='habilitado')

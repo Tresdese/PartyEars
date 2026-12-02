@@ -87,7 +87,9 @@ def crear_party(usuario, nombre, recurso_audio_id_inicial, clave):
 
     ahora = timezone.now()
     party = Party.objects.create(nombre=nombre, creada_por=usuario.id, version=1, creada_en=ahora)
-    MiembroParty.objects.create(party=party, usuario_id=usuario.id, puede_aportar=True, puede_modificar_cola=True, incorporado_en=ahora)
+    MiembroParty.objects.create(party=party, usuario_id=usuario.id,
+                                nombre_usuario=usuario.nombre_usuario, puede_aportar=True,
+                                puede_modificar_cola=True, incorporado_en=ahora)
     AnfitrionParty.objects.create(party=party, usuario_id=usuario.id, asignado_en=ahora)
 
     try:
@@ -114,11 +116,11 @@ def party_actual(usuario):
     return estado_completo(participacion.party, usuario, renovar_codigo=True)
 
 
-def formatear_miembro(miembro, participacion, nombre_usuario):
+def formatear_miembro(miembro, participacion):
     """Miembro con el formato del contrato (sección 4)."""
     return {
         'usuario_id': str(miembro.usuario_id),
-        'nombre_usuario': nombre_usuario,
+        'nombre_usuario': miembro.nombre_usuario,
         'puede_aportar': miembro.puede_aportar,
         'puede_modificar_cola': miembro.puede_modificar_cola,
         'estado': miembro.estado,
@@ -172,6 +174,7 @@ def unirse_party(usuario, codigo, clave):
     reconecta = False
     if miembro is None:
         miembro = MiembroParty.objects.create(party=party, usuario_id=usuario.id,
+                                              nombre_usuario=usuario.nombre_usuario,
                                               incorporado_en=ahora)
     elif _puede_conservar_permisos(party, usuario.id, ahora):
         reconecta = True
@@ -179,6 +182,10 @@ def unirse_party(usuario, codigo, clave):
         MiembroParty.objects.filter(id=miembro.id).update(puede_aportar=False,
                                                           puede_modificar_cola=False)
         miembro.puede_aportar = miembro.puede_modificar_cola = False
+    if miembro.nombre_usuario != usuario.nombre_usuario:
+        # Fills members created before the name was copied.
+        MiembroParty.objects.filter(id=miembro.id).update(nombre_usuario=usuario.nombre_usuario)
+        miembro.nombre_usuario = usuario.nombre_usuario
 
     try:
         with transaction.atomic():
@@ -198,7 +205,7 @@ def unirse_party(usuario, codigo, clave):
         tipo, datos = 'miembro.reconectado', {'usuario_id': str(usuario.id)}
     else:
         tipo = 'miembro.ingreso'
-        datos = formatear_miembro(miembro, participacion, usuario.nombre_usuario)
+        datos = formatear_miembro(miembro, participacion)
     EventoSalida.objects.create(agregado_id=party.id, version=party.version, tipo=tipo,
                                 creado_en=ahora, datos=datos)
     transaction.on_commit(lambda: _avisar_conectados(party.id, tipo, datos, party.version))
@@ -273,8 +280,7 @@ def estado_completo(party, usuario, renovar_codigo=False):
             codigo = invitacion.codigo
 
     miembros = [
-        formatear_miembro(miembro, abiertas.get(miembro.usuario_id),
-                        usuario.nombre_usuario if miembro.usuario_id == usuario.id else None)
+        formatear_miembro(miembro, abiertas.get(miembro.usuario_id))
         for miembro in party.miembros.order_by('id')
     ]
 
@@ -352,7 +358,7 @@ def cambiar_permisos(usuario, party_id, miembro_id, puede_aportar, puede_modific
 def _resultado_permisos(party, miembro):
     participacion = party.participaciones.filter(usuario_id=miembro.usuario_id,
                                                  salida_en__isnull=True).first()
-    return {'miembro': formatear_miembro(miembro, participacion, None), 'version': party.version}
+    return {'miembro': formatear_miembro(miembro, participacion), 'version': party.version}
 
 
 def _confirmar_operacion(party, actor_id, clave, operacion, solicitud, codigo_respuesta, ahora):

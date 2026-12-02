@@ -67,8 +67,9 @@ def crear_party_en_bd(anfitrion_id):
     return party.id
 
 
-def agregar_miembro(party_id, usuario_id, esta_conectado=True):
-    MiembroParty.objects.create(party_id=party_id, usuario_id=usuario_id)
+def agregar_miembro(party_id, usuario_id, esta_conectado=True, nombre_usuario=None):
+    MiembroParty.objects.create(party_id=party_id, usuario_id=usuario_id,
+                                nombre_usuario=nombre_usuario)
     if esta_conectado:
         ParticipacionParty.objects.create(party_id=party_id, usuario_id=usuario_id)
 
