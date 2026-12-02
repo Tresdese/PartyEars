@@ -67,7 +67,8 @@ def main():
     if accion == 'iniciar':
         estado.update(estado='reproduciendo', posicion_base_ms=0, referencia_ms=ahora + ARRANQUE_MS)
     elif accion == 'pausar':
-        estado.update(estado='pausada', posicion_base_ms=posicion_actual(estado), referencia_ms=ahora)
+        estado.update(estado='pausada', posicion_base_ms=posicion_actual(estado),
+                      referencia_ms=ahora)
     elif accion == 'reanudar':
         estado.update(estado='reproduciendo', referencia_ms=ahora + ARRANQUE_MS)
     elif accion == 'buscar' and len(sys.argv) == 3:
@@ -88,7 +89,8 @@ def main():
         'duracion_ms': None,
     }
     async_to_sync(publicar)(PARTY_ID, 'reproduccion.estado', datos, estado['version'])
-    print(f'{accion}: {datos["estado"]} desde {datos["posicion_base_ms"]} ms, versión {estado["version"]}')
+    print(f'{accion}: {datos["estado"]} desde {datos["posicion_base_ms"]} ms, '
+          f'versión {estado["version"]}')
 
 
 if __name__ == '__main__':

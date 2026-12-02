@@ -1,4 +1,6 @@
-"""Cliente de prueba de T-31: reproduce un audio con mpv siguiendo reproduccion.estado (contrato 5.3).
+"""Cliente de prueba de T-31: reproduce un audio con mpv siguiendo reproduccion.estado.
+
+El mensaje es el del contrato 5.3.
 
 Solo necesita Python 3.10+, mpv y `pip install websockets`. Ver README.md.
 """
@@ -76,7 +78,8 @@ class Mpv:
         request_id = next(self.ids)
         futuro = asyncio.get_running_loop().create_future()
         self.pendientes[request_id] = futuro
-        self.escritor.write(json.dumps({'command': list(args), 'request_id': request_id}).encode() + b'\n')
+        comando = {'command': list(args), 'request_id': request_id}
+        self.escritor.write(json.dumps(comando).encode() + b'\n')
         await self.escritor.drain()
         return await futuro
 
@@ -145,7 +148,8 @@ class Cliente:
         if estado['estado'] != 'reproduciendo':
             await self.mpv.pausar(True)
             await self.mpv.ir_a(estado['posicion_base_ms'])
-            print(f'{self.args.nombre}: {estado["estado"]} en {estado["posicion_base_ms"]} ms', flush=True)
+            print(f'{self.args.nombre}: {estado["estado"]} en {estado["posicion_base_ms"]} ms',
+                  flush=True)
             return
 
         # The controller sets referencia_en slightly in the future so every client
@@ -230,12 +234,14 @@ class Cliente:
         p95 = absolutos[int(len(absolutos) * 0.95) - 1] if len(absolutos) >= 20 else absolutos[-1]
         print(f'\n{self.args.nombre}: {len(absolutos)} mediciones, error medio '
               f'{statistics.mean(self.errores):+.0f} ms, |error| p95 {p95:.0f} ms, '
-              f'máximo {absolutos[-1]:.0f} ms, correcciones {self.correcciones}. CSV: {self.args.csv}')
+              f'máximo {absolutos[-1]:.0f} ms, correcciones {self.correcciones}. '
+              f'CSV: {self.args.csv}')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--url', required=True, help='ws://<ip>:8003/ws/v1/party/parties/<party_id>/')
+    parser.add_argument('--url', required=True,
+                        help='ws://<ip>:8003/ws/v1/party/parties/<party_id>/')
     parser.add_argument('--token', required=True, help='token de controlar.py token')
     parser.add_argument('--audio', required=True)
     parser.add_argument('--nombre', default=os.uname().nodename)
