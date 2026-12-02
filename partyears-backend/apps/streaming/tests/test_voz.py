@@ -1,6 +1,8 @@
+import io
 import uuid
 from unittest.mock import patch
 
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
@@ -164,6 +166,13 @@ class VozTests(TestCase):
         canal = self.pedir('get', '', self.oyente_id).json()
         self.assertEqual(canal, {'party_id': self.party['id'], 'participantes': [],
                                  'restricciones': []})
+
+    def test_al_arrancar_cierra_la_voz_que_quedo_abierta(self):
+        self.entrar(self.oyente_id)
+        self.publicar_audio(self.oyente_id)
+        call_command('cerrar_voz_abierta', stdout=io.StringIO())
+        self.assertEqual(self.pedir('get', '', self.oyente_id).json()['participantes'], [])
+        self.assertFalse(PublicacionAudio.objects.filter(terminada_en__isnull=True).exists())
 
     def test_sin_token(self):
         self.assertEqual(self.cliente.get(self.url).status_code, 401)

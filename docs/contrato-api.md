@@ -556,6 +556,7 @@ Flujo del cliente:
 2. `POST .../voz/entrar`. Quien entra manda la oferta (`voz.senal` con `sdp`) a cada participante que ya estaba en la respuesta; los que ya estaban solo responden. Así nunca se cruzan dos ofertas.
 3. `PUT .../voz/publicacion` con `true` antes de enviar audio, y con `false` al apagar el micrófono.
 4. Al recibir `voz.salida` de alguien, cerrar su conexión.
+5. Si el WebSocket de voz se cae, el cliente ya salió del canal: al reconectar repite desde el paso 1, incluido `entrar`. Al reiniciarse, `streaming` cierra todas las sesiones que quedaron abiertas.
 
 Como el servidor no transporta el audio, **las restricciones las aplica cada cliente**: al recibir `voz.restriccion` de `silencio` activa, deja de reproducir el audio de esa persona; con `bloqueo`, cierra su conexión. El servidor, por su parte, deja de reenviar la señalización de quien no esté en el canal y cierra el WebSocket del bloqueado (`4003`). Un cliente modificado podría ignorar un silencio; se acepta por ser una LAN de confianza.
 

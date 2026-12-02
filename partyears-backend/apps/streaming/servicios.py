@@ -194,3 +194,11 @@ def cerrar_por_party(party_id, usuario_id=None):
     for sesion in canal.sesiones.filter(desconectado_en__isnull=True):
         _cerrar_sesion(canal, sesion.usuario_id, ahora)
     CanalVoz.objects.filter(id=canal.id, cerrado_en__isnull=True).update(cerrado_en=ahora)
+
+
+@transaction.atomic
+def cerrar_sesiones_abiertas():
+    """Al arrancar: nadie tiene WebSocket de voz, así que nadie sigue en un canal."""
+    ahora = timezone.now()
+    PublicacionAudio.objects.filter(terminada_en__isnull=True).update(terminada_en=ahora)
+    return SesionVoz.objects.filter(desconectado_en__isnull=True).update(desconectado_en=ahora)
