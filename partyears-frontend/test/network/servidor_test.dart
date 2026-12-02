@@ -20,7 +20,7 @@ void main() {
         setUp(() async {
             TestWidgetsFlutterBinding.ensureInitialized();
             SharedPreferences.setMockInitialValues({});
-            await Red.iniciar();
+            await Red.iniciar(simulado: true);
         });
 
         test('a una PC apunta cada servicio a su puerto y se recuerda', () async {

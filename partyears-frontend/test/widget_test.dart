@@ -74,7 +74,7 @@ class _PartyFalso implements PartyService {
 void main() {
     setUpAll(() async {
         SharedPreferences.setMockInitialValues({});
-        await Red.iniciar();
+        await Red.iniciar(simulado: true);
         PartyService.fabrica = () => _PartyFalso();
         SesionParty.fabrica = sesionFalsa;
         // A fake player instead of media_kit: tests have no native audio library.

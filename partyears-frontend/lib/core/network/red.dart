@@ -5,12 +5,15 @@ import 'token_store.dart';
 import 'ws_client.dart';
 
 class Red {
-    Red._(this.api, this.config);
+    Red._(this.api, this.config, this.simulado);
 
-    static const simulado = bool.fromEnvironment('PARTYEARS_SIMULADO', defaultValue: true);
+    // Real server by default: with the fake backend as default, the app looked like it worked
+    // but kept accounts and songs only in memory. Tests ask for the fake one explicitly.
+    static const _simuladoPorDefecto = bool.fromEnvironment('PARTYEARS_SIMULADO');
     static late Red instancia;
 
     final ApiClient api;
+    final bool simulado;
     ApiConfig config;
 
     /// Servidor actual como se escribe en la app: la IP de una PC de desarrollo (http, un
@@ -33,10 +36,10 @@ class Red {
         await config.guardar();
     }
 
-    static Future<void> iniciar() async {
+    static Future<void> iniciar({bool simulado = _simuladoPorDefecto}) async {
         final config = await ApiConfig.cargar();
         final ApiClient api = simulado ? MockApiClient() : HttpApiClient(config: config, tokens: TokenStoreSeguro());
-        instancia = Red._(api, config);
+        instancia = Red._(api, config, simulado);
     }
 
     WsClient crearWs(Servicio servicio, String recursoId) {
