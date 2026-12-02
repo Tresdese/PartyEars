@@ -1,6 +1,7 @@
 [Unit]
 Description=PartyEars: servicios, eventos y HTTPS
 Wants=partyears@auth.service partyears@music.service partyears@party.service partyears@queue.service
+Wants=partyears@streaming.service
 Wants=partyears@auth-2.service partyears@music-2.service partyears@party-2.service partyears@queue-2.service
 Wants=partyears@auth-3.service partyears@music-3.service partyears@party-3.service partyears@queue-3.service
 Wants=partyears@auth-4.service partyears@music-4.service partyears@party-4.service partyears@queue-4.service

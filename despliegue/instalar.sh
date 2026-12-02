@@ -32,6 +32,11 @@ if [ ! -x "$bin/caddy" ] || ! "$bin/caddy" version | grep -q "^v$CADDY_VERSION "
     rm -rf "$tmp"
 fi
 
+# Here instead of when each service starts: four replicas would race to migrate the same base.
+for servicio in auth music party queue streaming logs; do
+    DJANGO_SETTINGS_MODULE="config.settings.$servicio" venv/bin/python manage.py migrate --noinput
+done
+
 unidades="$HOME/.config/systemd/user"
 mkdir -p "$unidades"
 for unidad in "$raiz"/despliegue/systemd/*; do
