@@ -98,9 +98,10 @@ class Cliente:
                          esperado=(201, 409), cuerpo={
                              'nombre_usuario': self.nombre, 'correo': f'{self.nombre}@prueba.local',
                              'contrasena': CONTRASENA, 'confirmacion': CONTRASENA})
-        estado, datos = await self.pedir('POST', '/api/v1/auth/login', 'auth.login', autenticado=False,
-                                         cuerpo={'correo': f'{self.nombre}@prueba.local',
-                                                 'contrasena': CONTRASENA})
+        estado, datos = await self.pedir(
+            'POST', '/api/v1/auth/login', 'auth.login', autenticado=False,
+            cuerpo={'correo': f'{self.nombre}@prueba.local', 'contrasena': CONTRASENA},
+        )
         if estado != 200:
             raise RuntimeError(f'{self.nombre} no pudo iniciar sesión: {estado} {datos}')
         self.token, self.renovacion = datos['token_acceso'], datos['token_renovacion']
@@ -112,8 +113,10 @@ class Cliente:
                              esperado=(200, 204))
 
     async def renovar(self):
-        estado, datos = await self.pedir('POST', '/api/v1/auth/renovar', 'auth.renovar', autenticado=False,
-                                         cuerpo={'token_renovacion': self.renovacion})
+        estado, datos = await self.pedir(
+            'POST', '/api/v1/auth/renovar', 'auth.renovar', autenticado=False,
+            cuerpo={'token_renovacion': self.renovacion},
+        )
         if estado == 200:
             self.token, self.renovacion = datos['token_acceso'], datos['token_renovacion']
             await self.enviar({'tipo': 'autenticar', 'datos': {'token': self.token}})
@@ -267,13 +270,17 @@ async def principal(args):
         await asyncio.gather(*(c.entrar() for c in clientes))
         anfitrion, *oyentes = clientes
 
-        estado, party = await anfitrion.pedir('POST', '/api/v1/party/parties', 'party.crear',
-                                              esperado=(201,), cuerpo={'nombre': 'Prueba de carga T-42'})
+        estado, party = await anfitrion.pedir(
+            'POST', '/api/v1/party/parties', 'party.crear',
+            esperado=(201,), cuerpo={'nombre': 'Prueba de carga T-42'},
+        )
         if estado != 201:
             raise RuntimeError(f'No se pudo crear la party: {estado} {party}')
         for oyente in oyentes:
-            estado, datos = await oyente.pedir('POST', '/api/v1/party/parties/unirse', 'party.unirse',
-                                               esperado=(200, 201), cuerpo={'codigo': party['codigo']})
+            estado, datos = await oyente.pedir(
+                'POST', '/api/v1/party/parties/unirse', 'party.unirse',
+                esperado=(200, 201), cuerpo={'codigo': party['codigo']},
+            )
             if estado not in (200, 201):
                 raise RuntimeError(f'{oyente.nombre} no pudo unirse: {estado} {datos}')
         await asyncio.gather(*(c.conectar(party['id']) for c in clientes))
@@ -309,9 +316,12 @@ async def principal(args):
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     parser.add_argument('--servidor', default='https://192.168.1.75:8443')
-    parser.add_argument('--ca', required=True, help='Certificado raíz del servidor (partyears-ca.crt).')
+    parser.add_argument('--ca', required=True,
+                        help='Certificado raíz del servidor (partyears-ca.crt).')
     parser.add_argument('--clientes', type=int, default=20)
     parser.add_argument('--minutos', type=float, default=30)
     asyncio.run(principal(parser.parse_args()))
