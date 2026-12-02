@@ -82,9 +82,9 @@ Códigos HTTP:
 |---|---|---|
 | 400 | Datos inválidos | `DATOS_INVALIDOS` |
 | 401 | Sin autenticación válida | `TOKEN_INVALIDO`, `CREDENCIALES_INVALIDAS` |
-| 403 | Autenticado pero sin permiso | `SIN_PERMISO`, `NO_ES_ANFITRION`, `NO_ES_MIEMBRO`, `USUARIO_EXPULSADO`, `CUENTA_INACTIVA` |
+| 403 | Autenticado pero sin permiso | `SIN_PERMISO`, `NO_ES_ANFITRION`, `NO_ES_MIEMBRO`, `USUARIO_EXPULSADO`, `CUENTA_INACTIVA`, `VOZ_BLOQUEADA`, `VOZ_SILENCIADA` |
 | 404 | No existe | `NO_ENCONTRADO`, `CODIGO_INVALIDO` |
-| 409 | Choca con el estado actual | `VERSION_OBSOLETA`, `PARTY_LLENA`, `YA_EN_OTRA_PARTY`, `IDEMPOTENCIA_CONFLICTO`, `ELEMENTO_NO_ACTUAL`, `ELEMENTO_NO_PENDIENTE`, `REPRODUCCION_EN_CURSO`, `COLA_VACIA`, `PARTICIPANTE_NO_CONECTADO`, `DUPLICADO` |
+| 409 | Choca con el estado actual | `VERSION_OBSOLETA`, `PARTY_LLENA`, `YA_EN_OTRA_PARTY`, `IDEMPOTENCIA_CONFLICTO`, `ELEMENTO_NO_ACTUAL`, `ELEMENTO_NO_PENDIENTE`, `REPRODUCCION_EN_CURSO`, `COLA_VACIA`, `PARTICIPANTE_NO_CONECTADO`, `DUPLICADO`, `FUERA_DEL_CANAL` |
 | 410 | Ya no está disponible | `PARTY_FINALIZADA`, `CODIGO_EXPIRADO`, `AUDIO_NO_DISPONIBLE` |
 | 503 | Un servicio del que depende no responde | `SERVICIO_NO_DISPONIBLE` |
 
@@ -520,27 +520,48 @@ Para el MVP solo lo acepta del anfitrión (otro miembro recibe `403 NO_ES_ANFITR
 
 ---
 
-## 6. streaming (Mariana, RF-27 a RF-29)
+## 6. streaming (Darlington, RF-27 a RF-29)
 
-Solo miembros habilitados y conectados de la party. Requieren `Idempotency-Key`.
+Solo miembros habilitados y conectados de la party (`streaming` lo pregunta a `party`). **No usan `Idempotency-Key`**: repetir una operación deja el mismo estado, y `streaming` no guarda recibos (especificación de BD, A.5).
 
-| Operación | Endpoint | Quién |
-|---|---|---|
-| Entrar al canal de voz | `POST /api/v1/streaming/parties/{party_id}/voz/entrar` | Miembro sin bloqueo |
-| Salir del canal | `POST /api/v1/streaming/parties/{party_id}/voz/salir` | Miembro |
-| Aplicar restricción | `POST /api/v1/streaming/parties/{party_id}/voz/restricciones` | Anfitrión |
-| Quitar restricción | `DELETE /api/v1/streaming/parties/{party_id}/voz/restricciones/{restriccion_id}` | Anfitrión |
-| Consultar canal | `GET /api/v1/streaming/parties/{party_id}/voz` | Miembro |
+| Operación | Endpoint | Quién | Respuesta |
+|---|---|---|---|
+| Consultar canal | `GET /api/v1/streaming/parties/{party_id}/voz` | Miembro | `200` canal |
+| Entrar al canal de voz | `POST /api/v1/streaming/parties/{party_id}/voz/entrar` | Miembro sin bloqueo | `200` canal |
+| Salir del canal | `POST /api/v1/streaming/parties/{party_id}/voz/salir` | Cualquiera | `204` |
+| Publicar o dejar de publicar el micrófono | `PUT /api/v1/streaming/parties/{party_id}/voz/publicacion` con `{"publicando": true}` | Miembro en el canal | `204` |
+| Aplicar restricción | `POST /api/v1/streaming/parties/{party_id}/voz/restricciones` | Anfitrión | `201` restricción (`200` si ya estaba vigente) |
+| Quitar restricción | `DELETE /api/v1/streaming/parties/{party_id}/voz/restricciones/{restriccion_id}` | Anfitrión | `204` |
 
-Cuerpo de una restricción: `{"usuario_id": "uuid", "tipo": "silencio", "motivo": null}`. `tipo` es `silencio` (no puede publicar) o `bloqueo` (no puede conectarse ni permanecer).
+Canal:
 
-`GET .../voz` devuelve quién está en el canal, quién publica audio y las restricciones vigentes.
+```json
+{
+  "party_id": "uuid",
+  "participantes": [ { "usuario_id": "uuid", "publicando": true } ],
+  "restricciones": [ { "id": "uuid", "usuario_id": "uuid", "tipo": "silencio", "motivo": null, "iniciada_en": "..." } ]
+}
+```
 
-Errores: `403 VOZ_BLOQUEADA`, `403 VOZ_SILENCIADA`, `403 NO_ES_ANFITRION`, `410 PARTY_FINALIZADA`.
+Cuerpo de una restricción: `{"usuario_id": "uuid", "tipo": "silencio", "motivo": null}`. `tipo` es `silencio` (no puede publicar; si publicaba, deja de hacerlo) o `bloqueo` (no puede entrar ni permanecer; si estaba dentro, sale). `motivo`: hasta 250 caracteres o `null`. El anfitrión no puede restringirse a sí mismo.
 
-La señalización WebRTC viaja por el WebSocket de `streaming` (7.6).
+Errores: `400 DATOS_INVALIDOS`, `403 VOZ_BLOQUEADA`, `403 VOZ_SILENCIADA`, `403 NO_ES_ANFITRION`, `403 NO_ES_MIEMBRO`, `404 NO_ENCONTRADO` (restricción o persona fuera de la party), `409 FUERA_DEL_CANAL` (publicar sin haber entrado), `410 PARTY_FINALIZADA`, `503 SERVICIO_NO_DISPONIBLE` (`party` no responde).
 
-`PENDIENTE (Mariana, T-41)`: topología (malla entre pares o servidor de medios), servidor STUN/TURN y su URL, y si `entrar` devuelve las credenciales ICE.
+### 6.1 Topología (T-41)
+
+Decidido: **malla entre pares, solo en la LAN**. Cada cliente abre una `RTCPeerConnection` con cada participante del canal; el audio va directo entre clientes y nunca pasa por el servidor. Sin STUN ni TURN (`iceServers: []`): en la LAN bastan las direcciones locales. `entrar` no devuelve credenciales ICE.
+
+Flujo del cliente:
+
+1. Abrir el WebSocket de `streaming` y mandar `autenticar` (7.2). Responde `{"tipo": "autenticado", "datos": {"version": null}}`: la voz no tiene versión; tras un corte se vuelve a pedir el canal.
+2. `POST .../voz/entrar`. Quien entra manda la oferta (`voz.senal` con `sdp`) a cada participante que ya estaba en la respuesta; los que ya estaban solo responden. Así nunca se cruzan dos ofertas.
+3. `PUT .../voz/publicacion` con `true` antes de enviar audio, y con `false` al apagar el micrófono.
+4. Al recibir `voz.salida` de alguien, cerrar su conexión.
+5. Si el WebSocket de voz se cae, el cliente ya salió del canal: al reconectar repite desde el paso 1, incluido `entrar`. Al reiniciarse, `streaming` cierra todas las sesiones que quedaron abiertas.
+
+Como el servidor no transporta el audio, **las restricciones las aplica cada cliente**: al recibir `voz.restriccion` de `silencio` activa, deja de reproducir el audio de esa persona; con `bloqueo`, cierra su conexión. El servidor, por su parte, deja de reenviar la señalización de quien no esté en el canal y cierra el WebSocket del bloqueado (`4003`). Un cliente modificado podría ignorar un silencio; se acepta por ser una LAN de confianza.
+
+El servidor también saca de la voz, avisando `voz.salida`, a quien sale de la party, es expulsado o se desconecta, y a todos cuando la party finaliza (cierra sus WebSocket de voz con `4003` o `4010`). Si se cierra el último WebSocket de voz de una persona, sale del canal.
 
 ---
 
@@ -672,7 +693,7 @@ Al recibir `miembro.expulsado` sobre sí mismo o `party.finalizada`, el cliente 
 | `voz.restriccion` | Servidor → cliente | `{"restriccion_id", "usuario_id", "tipo", "activa"}` | RF-29 |
 | `voz.senal` | Ambas | `{"para": "uuid", "de": "uuid", "sdp": "..."}` o `{"para", "de", "candidato": {...}}` | RF-27, RF-28 |
 
-En `voz.senal` el cliente manda `para`; el servidor agrega `de` y solo lo reenvía si ambos están en el canal y sin bloqueo.
+En `voz.senal` el cliente manda `para`; el servidor agrega `de` y solo lo reenvía si ambos están en el canal (quien está bloqueado no lo está). Si no, lo descarta sin responder. `sdp` es la descripción completa, `{"type": "offer", "sdp": "v=0..."}` o con `"answer"`; `candidato` es el candidato ICE tal como lo da WebRTC. El servidor solo reenvía `sdp` y `candidato`, sin revisarlos. Flujo en 6.1.
 
 ---
 
@@ -690,5 +711,4 @@ En `voz.senal` el cliente manda `para`; el servidor agrega `de` y solo lo reenv�
 | Vigencia del código de party | 4.1.1 | Mariana |
 | Quién puede avisar el fin de canción (tras T-14) | 5.3 | Darlington |
 | Límite de desfase y corrección | 5.3 | Darlington |
-| Topología de voz y TURN | 6 | Mariana |
 | WebSocket por servicio o único | 7.1 | Los tres |
