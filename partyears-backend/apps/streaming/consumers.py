@@ -11,6 +11,7 @@ from django.conf import settings
 
 from apps.musicqueue.cliente_party import consultar_party
 from apps.parties.errores import ErrorApi
+from apps.users.revocacion import grupo_sesion
 from .eventos import grupo_canal, grupo_usuario, sobre
 from .servicios import BLOQUEO, cerrar_por_party, esta_bloqueado, esta_en_canal, salir
 
@@ -54,6 +55,7 @@ class StreamingConsumer(AsyncWebsocketConsumer):
         self.usuario_id = None
         self.party_id = str(self.scope['url_route']['kwargs']['party_id'])
         self.vencimiento = None
+        self.grupo_sesion = None
         await self.accept()
         self.cronometro = asyncio.create_task(self.esperar_autenticacion())
 
@@ -83,6 +85,8 @@ class StreamingConsumer(AsyncWebsocketConsumer):
             return
         for grupo in self.grupos():
             await self.channel_layer.group_discard(grupo, self.channel_name)
+        if self.grupo_sesion is not None:
+            await self.channel_layer.group_discard(self.grupo_sesion, self.channel_name)
         sockets = _conexiones.get((self.party_id, self.usuario_id), set())
         sockets.discard(self)
         if sockets:
@@ -146,11 +150,24 @@ class StreamingConsumer(AsyncWebsocketConsumer):
             _conexiones.setdefault((self.party_id, usuario_id), set()).add(self)
             for grupo in self.grupos():
                 await self.channel_layer.group_add(grupo, self.channel_name)
+        # Party already rejected a revoked sid in _comprobar_acceso; this closes the socket
+        # when the session is revoked later. Renewing brings a new sid, so the group changes.
+        nuevo = grupo_sesion(contenido['sid']) if contenido.get('sid') else None
+        if nuevo != self.grupo_sesion:
+            if self.grupo_sesion is not None:
+                await self.channel_layer.group_discard(self.grupo_sesion, self.channel_name)
+            if nuevo is not None:
+                await self.channel_layer.group_add(nuevo, self.channel_name)
+            self.grupo_sesion = nuevo
         if self.vencimiento is not None:
             self.vencimiento.cancel()
         self.vencimiento = asyncio.create_task(self.cerrar_al_vencer(contenido['exp']))
         await self.send(text_data=json.dumps({'tipo': 'autenticado',
                                               'datos': {'version': None}}))
+
+    async def sesion_revocada(self, mensaje):
+        # RF-04: logging out takes the person out of voice now, not at the token's exp.
+        await self.close(code=4001)
 
     async def reenviar_senal(self, datos):
         """Contrato 7.6: reenvía SDP o candidatos ICE a `para`, si ambos están en el canal."""

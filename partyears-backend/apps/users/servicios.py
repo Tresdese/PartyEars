@@ -7,12 +7,14 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from .autenticacion import (
+    DURACION_TOKEN_ACCESO,
     DURACION_TOKEN_RENOVACION,
     emitir_token_acceso,
     generar_token_renovacion,
     hashear_token_renovacion,
 )
 from .errores import ErrorApi, datos_invalidos
+from .revocacion import revocar
 from .models import Sesion, Usuario
 
 LONGITUD_MINIMA_CONTRASENA = 10
@@ -224,6 +226,12 @@ def cerrar_sesion(usuario_token, datos: dict) -> None:
             usuario_id=usuario_token.id,
             revocada_en__isnull=True,
         ).update(revocada_en=ahora)
+
+    sesiones = {str(sesion.id)}
+    if usuario_token.sesion_id:
+        sesiones.add(str(usuario_token.sesion_id))
+    segundos = int(DURACION_TOKEN_ACCESO.total_seconds())
+    transaction.on_commit(lambda: revocar(sorted(sesiones), segundos))
 
 
 def consultar_usuarios_por_ids(ids_param: str) -> list:

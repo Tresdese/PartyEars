@@ -122,3 +122,16 @@ USE_TZ = True
 STATIC_URL = 'static/'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# In base instead of party: auth also uses Redis, to tell the others which sessions it closed
+# (apps/users/revocacion.py). The cache is shared by every service through the same Redis.
+if os.environ.get('REDIS_URL'):
+    # redis-py 8 defaults socket_timeout to 5 s, the same as channels_redis' blocking read
+    # (BZPOPMIN, 5 s): every idle party dropped its WebSockets. The timeout must exceed it.
+    CHANNEL_LAYERS = {'default': {'BACKEND': 'channels_redis.core.RedisChannelLayer',
+                                  'CONFIG': {'hosts': [{'address': os.environ['REDIS_URL'],
+                                                        'socket_timeout': 15}]}}}
+    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+                          'LOCATION': os.environ['REDIS_URL']}}
+else:
+    CHANNEL_LAYERS = {'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer'}}

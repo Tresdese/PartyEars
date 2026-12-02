@@ -5,10 +5,12 @@ import time
 import uuid
 
 import jwt
+from asgiref.sync import sync_to_async
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 from django.conf import settings
 
+from apps.users.revocacion import esta_revocada, grupo_sesion
 from .servicios import CIERRE_SIN_LATIDO, desconectar_participante, verificar_acceso_websocket
 
 logger = logging.getLogger(__name__)
@@ -33,6 +35,7 @@ class PartyConsumer(AsyncWebsocketConsumer):
         self.party_id = None
         self.sesion_id = None
         self.grupo = None
+        self.grupo_sesion = None
         self.vencimiento = None
         self.silencio = None
         self.detectado = False
@@ -146,6 +149,10 @@ class PartyConsumer(AsyncWebsocketConsumer):
             await self.close(code=4001)
             return
 
+        if await sync_to_async(esta_revocada)(contenido.get('sid')):
+            await self.close(code=4001)
+            return
+
         party_id = self.scope['url_route']['kwargs']['party_id']
         cierre, version = await database_sync_to_async(verificar_acceso_websocket)(party_id,
                                                                                    usuario_id)
@@ -163,10 +170,26 @@ class PartyConsumer(AsyncWebsocketConsumer):
             self.vencimiento.cancel()
         self.vencimiento = asyncio.create_task(self.cerrar_al_vencer(contenido['exp']))
         await self.channel_layer.group_add(self.grupo, self.channel_name)
+        await self.cambiar_grupo_sesion(contenido.get('sid'))
         self.reiniciar_silencio()
 
         await self.send(text_data=json.dumps({'tipo': 'autenticado',
                                               'datos': {'version': version}}))
+
+    async def cambiar_grupo_sesion(self, sesion_id):
+        # Renewing the token brings a new sid: the socket now belongs to the new session.
+        nuevo = grupo_sesion(sesion_id) if sesion_id else None
+        if nuevo == self.grupo_sesion:
+            return
+        if self.grupo_sesion is not None:
+            await self.channel_layer.group_discard(self.grupo_sesion, self.channel_name)
+        if nuevo is not None:
+            await self.channel_layer.group_add(nuevo, self.channel_name)
+        self.grupo_sesion = nuevo
+
+    async def sesion_revocada(self, mensaje):
+        # RF-04: whoever logged out stops receiving the party, instead of until the token's exp.
+        await self.close(code=4001)
 
     async def evento(self, mensaje):
         evento = mensaje['mensaje']
@@ -193,6 +216,8 @@ class PartyConsumer(AsyncWebsocketConsumer):
             self.vencimiento.cancel()
         if self.grupo is not None:
             await self.channel_layer.group_discard(self.grupo, self.channel_name)
+        if self.grupo_sesion is not None:
+            await self.channel_layer.group_discard(self.grupo_sesion, self.channel_name)
         # Leaving the silence timer running instead of marking now: a closed socket is not yet
         # a disconnection (SRS: 15 s without valid messages). Renewing the token (4001), a
         # network blip or the client's own reconnect opens a new socket within that window,

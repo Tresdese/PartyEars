@@ -3,6 +3,7 @@ import uuid
 from django.utils import timezone
 
 from apps.parties.models import MiembroParty, ParticipacionParty, Party
+from apps.users.revocacion import revocar
 from .utilidades import PruebasBase, agregar_miembro, hacer_token
 
 
@@ -55,6 +56,16 @@ class ConsultarPartyTests(PruebasBase):
     def test_party_finalizada(self):
         Party.objects.filter(id=self.party_id).update(finalizada_en=timezone.now())
         self.verificar_error(self.consultar(self.anfitrion_id), 410, 'PARTY_FINALIZADA')
+
+    def test_sesion_cerrada_recibe_token_invalido(self):
+        sid = str(uuid.uuid4())
+        revocar([sid], 60)
+        tkn = hacer_token(self.anfitrion_id, sid=sid)
+        respuesta = self.cliente.get(f'{self.URL}/{self.party_id}',
+                                     HTTP_AUTHORIZATION=f'Bearer {tkn}')
+        self.verificar_error(respuesta, 401, 'TOKEN_INVALIDO')
+        self.assertEqual(self.consultar(self.anfitrion_id).status_code, 200,
+                         'otra sesión sigue valiendo')
 
     def test_sin_token(self):
         respuesta = self.cliente.get(f'{self.URL}/{self.party_id}')

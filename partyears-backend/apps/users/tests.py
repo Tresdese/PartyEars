@@ -9,6 +9,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.users.models import Sesion, Usuario
+from apps.users.revocacion import esta_revocada
 
 
 def _generar_par_claves():
@@ -187,12 +188,17 @@ class AuthEndpointsTests(TestCase):
         ).json()
 
         self.cliente.credentials(HTTP_AUTHORIZATION=f"Bearer {login['token_acceso']}")
-        r_logout = self.cliente.post(
-            self.URL_LOGOUT,
-            {'token_renovacion': login['token_renovacion']},
-            format='json',
-        )
+        sid = jwt.decode(login['token_acceso'], options={'verify_signature': False})['sid']
+        self.assertFalse(esta_revocada(sid))
+        with self.captureOnCommitCallbacks(execute=True):
+            r_logout = self.cliente.post(
+                self.URL_LOGOUT,
+                {'token_renovacion': login['token_renovacion']},
+                format='json',
+            )
         self.assertEqual(r_logout.status_code, 204)
+        # RF-04: the other services, which do not ask auth, reject this session too.
+        self.assertTrue(esta_revocada(sid))
 
         # Intentar renovar después de logout falla
         r_renovar = self.cliente.post(
