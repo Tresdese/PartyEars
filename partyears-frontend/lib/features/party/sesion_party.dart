@@ -80,6 +80,7 @@ class SesionParty extends ChangeNotifier {
     bool _cerrada = false;
     // The server told this socket that the person left or was expelled (contract 7.4).
     bool _meSacaron = false;
+    bool meExpulsaron = false;
     Timer? _timerReingreso;
     static const _esperaReingreso = Duration(seconds: 3);
     ({String nuevo, bool anteriorDesconectado})? cambioAnfitrion; Timer? _timerCambioAnfitrion; static const _duracionCambioAnfitrion = Duration(seconds: 10);
@@ -180,6 +181,39 @@ class SesionParty extends ChangeNotifier {
         }
     }
 
+    /// CU-24. Devuelve el mensaje para el anfitrión.
+    Future<String> transferir(MiembroParty miembro) => _administrar(
+        () => partyService.transferir(_party.id, miembro.usuarioId, versionEsperada: _party.version),
+        'Ahora ${miembro.nombreVisible} es el anfitrión');
+
+    /// CU-23. Devuelve el mensaje para el anfitrión.
+    Future<String> expulsar(MiembroParty miembro) => _administrar(
+        () => partyService.cambiarEstadoMiembro(_party.id, miembro.usuarioId, 'expulsar', versionEsperada: _party.version),
+        '${miembro.nombreVisible} fue expulsado de la party');
+
+    /// CU-23: rehabilitar no lo conecta; podrá volver a unirse con el código.
+    Future<String> rehabilitar(MiembroParty miembro) => _administrar(
+        () => partyService.cambiarEstadoMiembro(_party.id, miembro.usuarioId, 'rehabilitar', versionEsperada: _party.version),
+        '${miembro.nombreVisible} puede volver a unirse a la party');
+
+    Future<String> _administrar(Future<void> Function() accion, String exito) async {
+        try {
+            await accion();
+            await _pedirParty();
+            return exito;
+        } on ApiException catch (e) {
+            // EX-01 of CU-23 and CU-24: whatever happened, show the members and host the server has now.
+            await _pedirParty();
+            return switch (e.codigo) {
+                'DESTINATARIO_NO_ELEGIBLE' => 'El participante ya no está conectado o fue expulsado',
+                'VERSION_OBSOLETA' => 'La party cambió mientras tanto. Revisa la lista e intenta de nuevo',
+                'NO_ES_ANFITRION' => 'Ya no eres el anfitrión de esta party',
+                'PARTY_FINALIZADA' => 'La party ya terminó',
+                _ => 'No fue posible confirmar la operación',
+            };
+        }
+    }
+
     Future<void> iniciar() async {
         try {
             usuarioId ??= await leerUsuario?.call();
@@ -227,7 +261,12 @@ class SesionParty extends ChangeNotifier {
                 // It is one small GET for at most 20 members and never drifts from the server.
                 if (evento.tipo.startsWith('miembro.') || evento.tipo.startsWith('anfitrion.')) {
                     final esSalida = evento.tipo == 'miembro.salida' || evento.tipo == 'miembro.expulsado';
-                    if (esSalida && evento.datos['usuario_id'] == usuarioId) _meSacaron = true;
+                    if (esSalida && evento.datos['usuario_id'] == usuarioId) {
+                        // No snapshot: it would answer 403 now. The server closes the socket next (4003).
+                        _meSacaron = true;
+                        if (evento.tipo == 'miembro.expulsado') meExpulsaron = true;
+                        return;
+                    }
                     await _pedirParty();
                     if (evento.tipo == 'anfitrion.cambio') _avisarSucesion(evento.datos);
                 }

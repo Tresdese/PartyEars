@@ -91,6 +91,21 @@ class PartyServiceFalso implements PartyService {
         return versionEsperada + 1;
     }
 
+    final administraciones = <String>[];
+    Object? errorAdministrar;
+
+    @override
+    Future<void> transferir(String partyId, String usuarioId, {required int versionEsperada}) async {
+        if (errorAdministrar != null) throw errorAdministrar!;
+        administraciones.add('anfitrion $usuarioId v$versionEsperada');
+    }
+
+    @override
+    Future<void> cambiarEstadoMiembro(String partyId, String usuarioId, String accion, {required int versionEsperada}) async {
+        if (errorAdministrar != null) throw errorAdministrar!;
+        administraciones.add('$accion $usuarioId v$versionEsperada');
+    }
+
     @override
     Future<PartyActual> consultar(String partyId) async {
         consultas++;
