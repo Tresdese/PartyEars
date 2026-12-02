@@ -71,6 +71,18 @@ class InvitacionParty(models.Model):
         db_table = '"party"."invitacion_party"'
 
 
+class MensajeChat(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    miembro = models.ForeignKey(MiembroParty, on_delete=models.DO_NOTHING, db_column='miembro_id',
+                                related_name='mensajes')
+    creado_en = models.DateTimeField(default=timezone.now)
+    contenido = models.TextField()
+
+    class Meta:
+        managed = False
+        db_table = '"party"."mensaje_chat"'
+
+
 class OperacionConfirmada(models.Model):
     actor_id = models.UUIDField(primary_key=True)
     clave = models.UUIDField()
