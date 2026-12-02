@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/network/ws_client.dart';
@@ -169,7 +171,11 @@ class _PartyEnCursoState extends State<PartyEnCurso> {
                     if (_sesion.cola.pendientes.isEmpty)
                         const ListTile(title: Text('La cola está vacía.')),
                     for (final (i, e) in _sesion.cola.pendientes.indexed)
-                        ListTile(leading: Text('${i + 1}'), title: Text(nombreCancion(e.recursoAudioId))),
+                        ListTile(
+                            leading: Text('${i + 1}'),
+                            title: Text(nombreCancion(_sesion, e.recursoAudioId)),
+                            subtitle: Text(_sesion.detalleDe(e.recursoAudioId)?.nombreArtistas ?? ''),
+                        ),
                     const Divider(height: 32),
                     Text('Participantes', style: Theme.of(context).textTheme.titleMedium),
                     for (final m in _sesion.party.miembros)
@@ -217,8 +223,70 @@ class _PartyEnCursoState extends State<PartyEnCurso> {
     }
 }
 
-/// TODO(T-14): the song title comes from music (contract 3.2); until then a short id.
-String nombreCancion(String recursoAudioId) => 'Canción ${recursoAudioId.substring(0, recursoAudioId.length.clamp(0, 8))}';
+/// Título de music (contrato 3.2), o un nombre genérico mientras llega o si music no responde.
+String nombreCancion(SesionParty sesion, String recursoAudioId) =>
+    sesion.detalleDe(recursoAudioId)?.tituloConVariante ?? 'Canción';
+
+/// Barra de la canción: todos ven el avance; solo el anfitrión la mueve (RF-14).
+class _Progreso extends StatefulWidget {
+    const _Progreso({required this.sesion});
+
+    final SesionParty sesion;
+
+    @override
+    State<_Progreso> createState() => _ProgresoState();
+}
+
+class _ProgresoState extends State<_Progreso> {
+    Timer? _tic;
+    double? _arrastre;
+
+    @override
+    void initState() {
+        super.initState();
+        // The player has no position stream here, so the bar is redrawn twice a second.
+        _tic = Timer.periodic(const Duration(milliseconds: 500), (_) => setState(() {}));
+    }
+
+    @override
+    void dispose() {
+        _tic?.cancel();
+        super.dispose();
+    }
+
+    @override
+    Widget build(BuildContext context) {
+        final sesion = widget.sesion;
+        final total = sesion.duracionActual.inMilliseconds.toDouble();
+        final maximo = total > 0 ? total : 1.0;
+        final posicion = (_arrastre ?? sesion.reproductor.posicion.inMilliseconds.toDouble()).clamp(0.0, maximo);
+        final puedeMover = sesion.esAnfitrion && sesion.conectada && total > 0;
+
+        return Column(
+            children: [
+                Slider(
+                    value: posicion,
+                    max: maximo,
+                    // Only on release instead of on every drag step: each change is a request to the server.
+                    onChanged: puedeMover ? (ms) => setState(() => _arrastre = ms) : null,
+                    onChangeEnd: puedeMover ? (ms) async {
+                        await sesion.buscar(Duration(milliseconds: ms.round()));
+                        if (mounted) setState(() => _arrastre = null);
+                    } : null,
+                ),
+                Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                        Text(formatearDuracion(Duration(milliseconds: posicion.round())),
+                             style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                        Text(total > 0 ? formatearDuracion(Duration(milliseconds: total.round())) : '',
+                             style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                    ],
+                ),
+            ],
+        );
+    }
+}
 
 class _Sonando extends StatelessWidget {
     const _Sonando({required this.sesion});
@@ -244,8 +312,9 @@ class _Sonando extends StatelessWidget {
                     children: [
                         Text(estado, style: const TextStyle(color: AppColors.muted)),
                         const SizedBox(height: 4),
-                        Text(hayActual ? nombreCancion(reproduccion.recursoAudioId!) : '—',
+                        Text(hayActual ? nombreCancion(sesion, reproduccion.recursoAudioId!) : '—',
                              style: Theme.of(context).textTheme.titleLarge),
+                        if (hayActual) _Progreso(sesion: sesion),
                         const SizedBox(height: 12),
                         Wrap(
                             spacing: 8,

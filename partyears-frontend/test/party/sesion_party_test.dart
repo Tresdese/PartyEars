@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:partyears_frontend/core/network/api_exception.dart';
 import 'package:partyears_frontend/core/network/simulado.dart';
 import 'package:partyears_frontend/core/network/ws_client.dart';
+import 'package:partyears_frontend/features/music/data/catalogo_service.dart';
 import 'package:partyears_frontend/features/party/data/cola_models.dart';
 import 'package:partyears_frontend/features/party/data/party_models.dart';
 import 'package:partyears_frontend/features/party/sesion_party.dart';
@@ -26,9 +27,9 @@ void main() {
     late List<String> abiertos;
     late SesionParty sesion;
 
-    SesionParty crear(PartyActual party, {String? usuarioId}) => SesionParty(
+    SesionParty crear(PartyActual party, {String? usuarioId, Future<DetalleRecurso> Function(String)? detalle}) => SesionParty(
         party: party, partyService: partyService, colaService: colaService, ws: ws, reproductor: reproductor,
-        abrirAudio: (recurso, _) async => abiertos.add(recurso), usuarioId: usuarioId,
+        abrirAudio: (recurso, _) async => abiertos.add(recurso), usuarioId: usuarioId, detalleRecurso: detalle,
     );
 
     Future<void> procesar() => Future<void>.delayed(const Duration(milliseconds: 50));
@@ -113,6 +114,32 @@ void main() {
             expect(colaService.terminadas, ['e9']);
             expect(sesion.aviso, isNull);
         });
+    });
+
+    test('la cola muestra título y artistas de music, no el id', () async {
+        await sesion.cerrar();
+        ws = WsSimulado();
+        reproductor = ReproductorFalso();
+        final pedidos = <String>[];
+        sesion = crear(partyDePrueba, detalle: (recurso) async {
+            pedidos.add(recurso);
+            return DetalleRecurso(recursoAudioId: recurso, tipo: 'original', titulo: 'Título $recurso',
+                                  artistas: const ['Artista'], duracionMs: 1000);
+        });
+        await sesion.iniciar();
+        await Future<void>.delayed(const Duration(milliseconds: 2300));
+
+        expect(sesion.detalleDe('r-e9')?.titulo, 'Título r-e9');
+        expect(sesion.detalleDe(sesion.cola.pendientes.first.recursoAudioId)?.nombreArtistas, 'Artista');
+        // Each song is asked for once, however many queue events arrive.
+        ws.emitir('cola.actualizada', datos: colaJson(5, 1));
+        await procesar();
+        expect(pedidos.where((r) => r == 'r-e9').length, 1);
+    });
+
+    test('el anfitrión adelanta la canción para todos con buscar', () async {
+        await sesion.buscar(const Duration(seconds: 42));
+        expect(colaService.acciones, ['buscar 42000']);
     });
 
     test('con permiso de modificar puede saltar aunque no sea anfitrión', () {

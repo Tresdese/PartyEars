@@ -30,6 +30,7 @@ class SesionParty extends ChangeNotifier {
         this.usuarioId,
         this.leerUsuario,
         this.buscarCanciones,
+        this.detalleRecurso,
         RelojServidor? reloj,
     }) : reloj = reloj ?? RelojServidor() {
         sincronizador = Sincronizador(reproductor: reproductor, reloj: this.reloj, abrirAudio: abrirAudio);
@@ -47,6 +48,7 @@ class SesionParty extends ChangeNotifier {
             abrirAudio: (recurso, desde) => abrirRecurso(reproductor, recurso, desde: desde),
             leerUsuario: () async => usuarioDelToken((await red.api.tokensVigentes()).tokenAcceso),
             buscarCanciones: (texto, pagina) => CatalogoService(red.api).buscarPagina(texto, pagina: pagina),
+            detalleRecurso: CatalogoService(red.api).detalle,
         );
     };
 
@@ -67,6 +69,13 @@ class SesionParty extends ChangeNotifier {
 
     /// Búsqueda del catálogo para P-06 (contrato 3.1).
     final Future<PaginaCatalogo> Function(String texto, int pagina)? buscarCanciones;
+
+    /// Título y artistas de cada elemento de la cola (contrato 3.2): la cola solo trae el id.
+    final Future<DetalleRecurso> Function(String recursoAudioId)? detalleRecurso;
+    final _detalles = <String, DetalleRecurso>{};
+    final _pidiendo = <String>{};
+
+    DetalleRecurso? detalleDe(String recursoAudioId) => _detalles[recursoAudioId];
     Completer<void> _relojListo = Completer<void>();
 
     PartyActual _party;
@@ -362,6 +371,7 @@ class SesionParty extends ChangeNotifier {
     void _aplicarCola(EstadoCola cola) {
         if (cola.version <= _cola.version) return;
         _cambiar(() => _cola = cola);
+        _cargarDetalles();
     }
 
     Future<void> _aplicarReproduccion(EstadoReproduccion estado) async {
@@ -370,7 +380,26 @@ class SesionParty extends ChangeNotifier {
             _reproduccion = estado;
             errorAudio = null;
         });
+        _cargarDetalles();
         await sincronizador.aplicar(estado);
+    }
+
+    void _cargarDetalles() {
+        final pedir = detalleRecurso;
+        if (pedir == null) return;
+        final recursos = {
+            if (_reproduccion.recursoAudioId != null) _reproduccion.recursoAudioId!,
+            for (final e in _cola.pendientes) e.recursoAudioId,
+        }.where((r) => !_detalles.containsKey(r) && !_pidiendo.contains(r));
+        for (final recurso in recursos) {
+            _pidiendo.add(recurso);
+            // A failure is not cached: the next queue change asks again, and meanwhile the item
+            // shows a generic name.
+            unawaited(pedir(recurso)
+                .then((d) => _cambiar(() => _detalles[recurso] = d))
+                .catchError((Object _) {}, test: (e) => e is ApiException)
+                .whenComplete(() => _pidiendo.remove(recurso)));
+        }
     }
 
     Future<void> _alTerminar() async {
@@ -394,6 +423,24 @@ class SesionParty extends ChangeNotifier {
             final estado = await colaService.reproduccion(_party.id, accion, elementoId: accion == 'iniciar' ? null : _reproduccion.elementoId);
             await _aplicarReproduccion(estado);
         });
+    }
+
+    /// Contrato 5.3 `buscar`, solo el anfitrión: todos saltan al recibir reproduccion.estado.
+    Future<void> buscar(Duration destino) async {
+        final elementoId = _reproduccion.elementoId;
+        if (elementoId == null || destino < Duration.zero) return;
+        await _intentar(() async {
+            final estado = await colaService.reproduccion(_party.id, 'buscar', elementoId: elementoId,
+                                                          posicionMs: destino.inMilliseconds);
+            await _aplicarReproduccion(estado);
+        });
+    }
+
+    /// Duración de la canción actual: la de music, o la del reproductor mientras llega.
+    Duration get duracionActual {
+        final recurso = _reproduccion.recursoAudioId;
+        final ms = recurso == null ? 0 : (_detalles[recurso]?.duracionMs ?? 0);
+        return ms > 0 ? Duration(milliseconds: ms) : reproductor.duracion;
     }
 
     Future<void> reintentarAudio() async {
