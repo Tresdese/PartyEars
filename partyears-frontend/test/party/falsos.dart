@@ -136,8 +136,13 @@ class ColaServiceFalsa implements ColaService {
         acciones.add(accion);
         return EstadoReproduccion.detenida;
     }
+    Object? errorTerminada;
+
     @override
-    Future<void> terminada(String partyId, String elementoId) async => terminadas.add(elementoId);
+    Future<void> terminada(String partyId, String elementoId) async {
+        terminadas.add(elementoId);
+        if (errorTerminada != null) throw errorTerminada!;
+    }
 }
 
 /// WebSocket que no conecta: las pruebas de pantallas no necesitan eventos.

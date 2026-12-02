@@ -28,6 +28,13 @@ def miembro(usuario_id, puede_aportar=False, puede_modificar_cola=False):
             'conectado': True}
 
 
+def simular_music(prueba):
+    """music simulada: todo audio está disponible salvo que la prueba diga otra cosa."""
+    simulada = patch('apps.musicqueue.views.exigir_audio_disponible')
+    prueba.addCleanup(simulada.stop)
+    return simulada.start()
+
+
 class BaseCola:
     """party simulada: anfitrión, un oyente sin permisos y miembros con cada permiso."""
 
@@ -48,6 +55,7 @@ class BaseCola:
         simulada = patch('apps.musicqueue.views.consultar_party', side_effect=self.simular_party)
         self.consultar_party = simulada.start()
         self.addCleanup(simulada.stop)
+        self.music = simular_music(self)
         self.url = f'/api/v1/queue/parties/{self.party_id}/cola'
 
     def simular_party(self, token, party_id):

@@ -19,8 +19,8 @@ def _servicio_no_disponible():
 def consultar_party(token, party_id):
     """Estado de la party (contrato 4.3) visto por el dueño del token."""
     # TODO(T-34): synchronous call instead of the replica fed by party.eventos that contract 5.2
-    # describes; there is no outbox relay or RabbitMQ consumer yet, so for the MVP queue asks
-    # party on every operation and fails with 503 while party is down.
+    # describes; party already publishes its outbox, but queue has no consumer yet, so for the
+    # MVP queue asks party on every operation and fails with 503 while party is down.
     peticion = Request(f'{settings.PARTY_URL}/api/v1/party/parties/{party_id}',
                        headers={'Authorization': f'Bearer {token}'})
     try:

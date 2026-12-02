@@ -84,7 +84,7 @@ Códigos HTTP:
 | 401 | Sin autenticación válida | `TOKEN_INVALIDO`, `CREDENCIALES_INVALIDAS` |
 | 403 | Autenticado pero sin permiso | `SIN_PERMISO`, `NO_ES_ANFITRION`, `NO_ES_MIEMBRO`, `USUARIO_EXPULSADO`, `CUENTA_INACTIVA`, `VOZ_BLOQUEADA`, `VOZ_SILENCIADA` |
 | 404 | No existe | `NO_ENCONTRADO`, `CODIGO_INVALIDO` |
-| 409 | Choca con el estado actual | `VERSION_OBSOLETA`, `PARTY_LLENA`, `YA_EN_OTRA_PARTY`, `IDEMPOTENCIA_CONFLICTO`, `ELEMENTO_NO_ACTUAL`, `ELEMENTO_NO_PENDIENTE`, `REPRODUCCION_EN_CURSO`, `COLA_VACIA`, `PARTICIPANTE_NO_CONECTADO`, `DUPLICADO`, `FUERA_DEL_CANAL` |
+| 409 | Choca con el estado actual | `VERSION_OBSOLETA`, `PARTY_LLENA`, `YA_EN_OTRA_PARTY`, `IDEMPOTENCIA_CONFLICTO`, `ELEMENTO_NO_ACTUAL`, `ELEMENTO_NO_PENDIENTE`, `REPRODUCCION_EN_CURSO`, `CANCION_EN_CURSO`, `COLA_VACIA`, `PARTICIPANTE_NO_CONECTADO`, `DUPLICADO`, `FUERA_DEL_CANAL` |
 | 410 | Ya no está disponible | `PARTY_FINALIZADA`, `CODIGO_EXPIRADO`, `AUDIO_NO_DISPONIBLE` |
 | 503 | Un servicio del que depende no responde | `SERVICIO_NO_DISPONIBLE` |
 
@@ -222,7 +222,7 @@ Autenticado. Busca por fragmento de título o artista, sin distinguir mayúscula
 
 ### 3.2 `GET /api/v1/music/recursos/{recurso_audio_id}`
 
-Metadatos de un recurso (para mostrar elementos de cola): `{"recurso_audio_id", "tipo", "disponible", "cancion": {id, titulo, duracion_ms, artistas}}`.
+Metadatos de un recurso (para mostrar elementos de cola): `{"recurso_audio_id", "tipo", "disponible", "duracion_ms", "cancion": {id, titulo, duracion_ms, artistas}}`. El `duracion_ms` de primer nivel es el del recurso; puede no coincidir con el de la canción si es una variante (instrumental). `queue` lo usa para aceptar el fin de una canción (5.3).
 
 ### 3.3 `GET /api/v1/music/recursos/{recurso_audio_id}/audio` (RF-24, RES-05)
 
@@ -433,7 +433,7 @@ Solo miembros. Agregar requiere ser anfitrión o tener `puede_aportar`; reordena
 
 `queue` conoce miembros, permisos y anfitrión por los eventos que publica `party` (RabbitMQ `party.eventos`); no llama a `party` en cada operación.
 
-`PENDIENTE (Darlington, después del MVP)`: mientras no exista el envío del outbox de `party` a RabbitMQ ni el consumidor en `queue`, `queue` consulta 4.3 con el token del usuario en cada operación. Mientras tanto, si `party` no responde, la cola compartida responde `503 SERVICIO_NO_DISPONIBLE`, y los errores de 4.3 (`403 NO_ES_MIEMBRO`, `404 NO_ENCONTRADO`, `410 PARTY_FINALIZADA`) llegan tal cual al cliente.
+`PENDIENTE (Darlington, después del MVP)`: `party` ya publica su outbox en `party.eventos` (`manage.py publicar_eventos`), pero `queue` todavía no tiene el consumidor ni la copia local de miembros y permisos. Mientras no exista, `queue` consulta 4.3 con el token del usuario en cada operación. Mientras tanto, si `party` no responde, la cola compartida responde `503 SERVICIO_NO_DISPONIBLE`, y los errores de 4.3 (`403 NO_ES_MIEMBRO`, `404 NO_ENCONTRADO`, `410 PARTY_FINALIZADA`) llegan tal cual al cliente.
 
 La cola de una party se crea la primera vez que se consulta o se modifica.
 
@@ -447,7 +447,7 @@ Estado de la cola compartida.
 { "recurso_audio_id": "uuid" }
 ```
 
-`201` con el estado de la cola. Se agrega al final. No inicia la reproducción aunque la cola esté vacía. La misma canción puede estar varias veces. Errores: `403 SIN_PERMISO`, `410 AUDIO_NO_DISPONIBLE`, `410 PARTY_FINALIZADA`.
+`201` con el estado de la cola. Se agrega al final. No inicia la reproducción aunque la cola esté vacía. La misma canción puede estar varias veces. `queue` comprueba el recurso con `music` (3.2): si no existe o está marcado como no disponible, `410 AUDIO_NO_DISPONIBLE`; si `music` no responde, `503 SERVICIO_NO_DISPONIBLE`. Un reintento de un agregado ya confirmado no vuelve a consultar `music`. Errores: `403 SIN_PERMISO`, `410 AUDIO_NO_DISPONIBLE`, `410 PARTY_FINALIZADA`, `503 SERVICIO_NO_DISPONIBLE`.
 
 #### `PATCH /api/v1/queue/parties/{party_id}/cola/elementos/{elemento_id}` (RF-12)
 
@@ -514,9 +514,9 @@ si pausada:       posicion = posicion_base_ms
 
 Requiere `Idempotency-Key`. Lo manda el cliente cuando su audio llega al final. Avanza a la siguiente pendiente **una sola vez**: si el elemento ya no es el actual, responde `200` con el estado vigente sin hacer nada más.
 
-Para el MVP solo lo acepta del anfitrión (otro miembro recibe `403 NO_ES_ANFITRION`): sin la duración de `music`, el servidor no puede distinguir un fin real de un miembro que salta canciones sin permiso.
+Lo aceptan el anfitrión en cualquier momento y cualquier otro miembro conectado cuando la posición según el servidor (fórmula de arriba) ya llegó a `duracion_ms` - 2 s, con `duracion_ms` el del recurso en `music` (3.2). Así la party no se atasca si el anfitrión se desconecta, y un miembro no puede saltar canciones sin permiso. Todos los clientes mandan el aviso; el primero que llega avanza y los demás reciben el estado vigente.
 
-`PENDIENTE (Darlington, T-14)`: cuando `music` dé la duración, aceptar el aviso de cualquier miembro conectado, siempre que hayan pasado al menos `duracion_ms` - 2 s de reproducción según el servidor. Así la party no se atasca si el anfitrión se desconecta.
+Errores: `409 CANCION_EN_CURSO` (todavía no llega al final), `409 PARTICIPANTE_NO_CONECTADO`, `410 AUDIO_NO_DISPONIBLE` (`music` ya no tiene el recurso) y `503 SERVICIO_NO_DISPONIBLE` (`music` no respondió). Los tres últimos solo para quien no es anfitrión.
 
 ---
 

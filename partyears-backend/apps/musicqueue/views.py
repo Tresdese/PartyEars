@@ -4,11 +4,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.parties.errores import datos_invalidos
+from .cliente_music import duracion_recurso, exigir_audio_disponible
 from .cliente_party import consultar_party
 from .servicios import (OPERACION_AGREGAR, OPERACION_REORDENAR, OPERACION_REPRODUCCION,
                         OPERACION_RETIRAR, OPERACION_TERMINADA, agregar_a_mi_cola,
                         agregar_elemento, cambiar_mi_reproduccion, cambiar_reproduccion,
-                        consultar_cola, consultar_mi_cola, leer_clave_idempotencia,
+                        consultar_cola, consultar_mi_cola, es_anfitrion,
+                        leer_clave_idempotencia, operacion_confirmada, recurso_del_elemento,
                         reordenar_elemento, reordenar_en_mi_cola, retirar_de_mi_cola,
                         retirar_elemento, terminar_elemento, terminar_en_mi_cola)
 
@@ -57,6 +59,14 @@ def leer_reordenamiento(cuerpo):
     return posicion, leer_version(cuerpo.get('version_esperada'))
 
 
+def comprobar_audio(request, recurso, clave):
+    """410 AUDIO_NO_DISPONIBLE antes de agregar (contrato 5.2)."""
+    # Outside the service transaction: music may take seconds, and the queue lock must not wait.
+    # A retry of an add already confirmed skips it, so it gets its stored result (contract 1.6).
+    if not operacion_confirmada(request.user.id, clave):
+        exigir_audio_disponible(request.auth, recurso)
+
+
 class ColaView(APIView):
     """GET /api/v1/queue/parties/{party_id}/cola."""
 
@@ -73,6 +83,7 @@ class ElementosView(APIView):
         clave = leer_clave_idempotencia(request.headers.get('Idempotency-Key'))
         recurso = leer_recurso(request.data)
         party = consultar_party(request.auth, party_id)
+        comprobar_audio(request, recurso, clave)
         estado, codigo_http = agregar_elemento(party, request.user.id, recurso, clave)
         return Response(estado, status=codigo_http)
 
@@ -137,7 +148,13 @@ class TerminadaView(APIView):
     def post(self, request, party_id, elemento_id):
         clave = leer_clave_idempotencia(request.headers.get('Idempotency-Key'))
         party = consultar_party(request.auth, party_id)
-        estado, codigo_http = terminar_elemento(party, request.user.id, elemento_id, clave)
+        duracion_ms = None
+        if not es_anfitrion(party, request.user.id):
+            recurso = recurso_del_elemento(party_id, elemento_id)
+            if recurso is not None:
+                duracion_ms = duracion_recurso(request.auth, recurso)
+        estado, codigo_http = terminar_elemento(party, request.user.id, elemento_id, clave,
+                                                duracion_ms)
         return Response(estado, status=codigo_http)
 
 
@@ -154,6 +171,7 @@ class MisElementosView(APIView):
     def post(self, request):
         clave = leer_clave_idempotencia(request.headers.get('Idempotency-Key'))
         recurso = leer_recurso(request.data)
+        comprobar_audio(request, recurso, clave)
         estado, codigo_http = agregar_a_mi_cola(request.user.id, recurso, clave)
         return Response(estado, status=codigo_http)
 

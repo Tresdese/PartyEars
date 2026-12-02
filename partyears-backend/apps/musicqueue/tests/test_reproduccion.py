@@ -183,8 +183,46 @@ class TerminadaTests(PruebasReproduccion):
         self.terminar(self.b)
         self.assertEqual(self.terminar(self.c).json()['estado'], 'detenida')
 
-    def test_solo_el_anfitrion_mientras_no_haya_duracion(self):
-        self.verificar_error(self.terminar(self.a, self.modificador_id), 403, 'NO_ES_ANFITRION')
+
+
+class TerminadaDeMiembroTests(PruebasReproduccion):
+    """Contrato 5.3 (T-14): un miembro conectado avisa el fin a 2 s o menos del final."""
+
+    DURACION_MS = 200_000
+
+    def setUp(self):
+        super().setUp()
+        self.iniciar()
+        music = patch('apps.musicqueue.views.duracion_recurso', return_value=self.DURACION_MS)
+        self.duracion_recurso = music.start()
+        self.addCleanup(music.stop)
+
+    def test_cerca_del_final_avanza(self):
+        # 1.5 s of start lead plus the song minus 1 s: the server is 1 s before the end.
+        self.adelantar_reloj(1.5 + self.DURACION_MS / 1000 - 1)
+        estado = self.terminar(self.a, self.oyente_id).json()
+        self.assertEqual(estado['elemento_id'], self.b)
+        self.assertEqual(self.estado_de(self.a), 'reproducida')
+
+    def test_antes_del_final_no_avanza(self):
+        self.adelantar_reloj(1.5 + self.DURACION_MS / 1000 - 3)
+        self.verificar_error(self.terminar(self.a, self.oyente_id), 409, 'CANCION_EN_CURSO')
+        self.assertEqual(self.estado_de(self.a), 'reproduciendo')
+
+    def test_desconectado_no_puede(self):
+        self.party['miembros'][1]['conectado'] = False
+        self.adelantar_reloj(1.5 + self.DURACION_MS / 1000)
+        self.verificar_error(self.terminar(self.a, self.oyente_id), 409,
+                             'PARTICIPANTE_NO_CONECTADO')
+
+    def test_el_anfitrion_no_consulta_music(self):
+        self.terminar(self.a)
+        self.duracion_recurso.assert_not_called()
+
+    def test_aviso_de_una_cancion_que_ya_no_suena_responde_el_estado(self):
+        self.terminar(self.a)
+        estado = self.terminar(self.a, self.oyente_id).json()
+        self.assertEqual(estado['elemento_id'], self.b)
 
 
 class SaltosSimultaneosTests(PruebasColaConcurrentes):

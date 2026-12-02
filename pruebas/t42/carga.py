@@ -175,6 +175,17 @@ class Cliente:
             metodo, ruta, operacion = AZAR.choice(consultas)
             await self.pedir(metodo, ruta, operacion)
 
+    async def recursos_disponibles(self):
+        """Audios reales del catálogo: queue rechaza con 410 los que music no tiene."""
+        estado, datos = await self.pedir('GET', '/api/v1/music/canciones?q=&pagina=1',
+                                         'music.buscar')
+        recursos = [] if estado != 200 else [
+            v['recurso_audio_id'] for c in datos['resultados'] for v in c['variantes']
+            if v['disponible']]
+        if not recursos:
+            raise RuntimeError(f'El catálogo no tiene audios disponibles: {estado} {datos}')
+        return recursos
+
     async def agregar_seguido(self, party_id, fin):
         while time.monotonic() < fin:
             await asyncio.sleep(AGREGAR_CADA_S)
@@ -188,7 +199,7 @@ class Cliente:
             self.medidas.envios[version] = ahora_ms()
             estado, _ = await self.pedir('POST', f'/api/v1/queue/parties/{party_id}/cola/elementos',
                                          'queue.agregar_compartida', esperado=(201,),
-                                         cuerpo={'recurso_audio_id': str(uuid.uuid4())})
+                                         cuerpo={'recurso_audio_id': AZAR.choice(self.recursos)})
             if estado != 201:
                 # Dropped instead of kept: a change whose POST failed never produces an event.
                 del self.medidas.envios[version]
@@ -292,6 +303,7 @@ async def principal(args):
         comienzo = time.monotonic()
         # Listening has no end of its own: it is cancelled once the timed work is over.
         escuchas = [asyncio.ensure_future(c.escuchar(c is anfitrion)) for c in clientes]
+        anfitrion.recursos = await anfitrion.recursos_disponibles()
         trabajos = [anfitrion.agregar_seguido(party['id'], fin)]
         for c in clientes:
             trabajos += [c.latir(fin), c.renovar_seguido(fin), c.consultar(party['id'], fin)]

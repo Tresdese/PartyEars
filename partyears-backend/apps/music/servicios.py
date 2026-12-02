@@ -441,6 +441,8 @@ def obtener_detalle_recurso(recurso_id) -> dict:
         'recurso_audio_id': str(recurso.id),
         'tipo': recurso.tipo,
         'disponible': recurso.disponible,
+        # The variant's own length: an instrumental may not last as long as the song.
+        'duracion_ms': recurso.duracion_ms,
         'cancion': {
             'id': str(recurso.cancion.id),
             'titulo': recurso.cancion.titulo,

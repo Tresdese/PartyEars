@@ -1,6 +1,7 @@
 // End-to-end run of T-55 against the real party and queue services (see README):
 // flutter test integration_test/party_e2e_test.dart -d linux \
 //   --dart-define=TOKEN_ANFITRION=... --dart-define=TOKEN_MIEMBRO=...
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -36,7 +37,7 @@ class _Tokens implements TokenStore {
     Future<void> borrar() async {}
 }
 
-/// Stands in for music (T-16 does not exist yet): every resource is a 60 s tone with ranges.
+/// Stands in for music: every resource is an available 60 s tone, served with ranges.
 Future<HttpServer> _musicFalso() async {
     const muestras = 44100, segundos = 60;
     final datos = ByteData(44 + segundos * muestras * 2);
@@ -55,6 +56,10 @@ Future<HttpServer> _musicFalso() async {
         final r = p.response;
         if (!(p.headers.value('authorization') ?? '').startsWith('Bearer ')) {
             r.statusCode = 401;
+        } else if (!p.uri.path.endsWith('/audio')) {
+            // Contract 3.2: queue checks the audio before adding it and reads its length.
+            r.headers.contentType = ContentType.json;
+            r.write(jsonEncode({'recurso_audio_id': p.uri.pathSegments.last, 'tipo': 'original', 'disponible': true, 'duracion_ms': segundos * 1000}));
         } else {
             final m = RegExp(r'bytes=(\d+)-(\d*)').firstMatch(p.headers.value('range') ?? '');
             final inicio = m == null ? 0 : int.parse(m.group(1)!);
