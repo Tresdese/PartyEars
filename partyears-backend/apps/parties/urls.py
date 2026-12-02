@@ -1,7 +1,8 @@
 from django.urls import path
 
-from .views import (AnfitrionView, ExpulsarView, FinalizarView, PartiesView, PartyActualView,
-                    PartyView, PermisosView, RehabilitarView, SalirView, UnirseView)
+from .views import (AnfitrionView, ExpulsarView, FinalizarView, MensajesView, PartiesView,
+                    PartyActualView, PartyView, PermisosView, RehabilitarView, SalirView,
+                    UnirseView)
 
 urlpatterns = [
     path('api/v1/party/parties', PartiesView.as_view()),
@@ -16,4 +17,5 @@ urlpatterns = [
          ExpulsarView.as_view()),
     path('api/v1/party/parties/<uuid:party_id>/miembros/<uuid:usuario_id>/rehabilitar',
          RehabilitarView.as_view()),
+    path('api/v1/party/parties/<uuid:party_id>/mensajes', MensajesView.as_view()),
 ]

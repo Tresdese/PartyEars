@@ -5,14 +5,17 @@ from rest_framework.views import APIView
 from .errores import ErrorApi, datos_invalidos
 from .servicios import (OPERACION_EXPULSAR, OPERACION_FINALIZAR, OPERACION_PERMISOS,
                         OPERACION_REHABILITAR, OPERACION_SALIR, OPERACION_TRANSFERIR,
-                        cambiar_permisos, consultar_party, crear_party, expulsar_miembro,
-                        finalizar_party, leer_clave_idempotencia, party_actual,
-                        rehabilitar_miembro, salir_party, transferir_anfitrion,
-                        unirse_party)
+                        cambiar_permisos, consultar_party, crear_party, enviar_mensaje,
+                        expulsar_miembro, finalizar_party, leer_clave_idempotencia,
+                        listar_mensajes, party_actual, rehabilitar_miembro, salir_party,
+                        transferir_anfitrion, unirse_party)
 
 FORMATO_CODIGO = re.compile(r'^[A-Z0-9]{6}$')
 
 LONGITUD_MAXIMA_NOMBRE = 100
+BYTES_MAXIMOS_MENSAJE = 4096
+LIMITE_MENSAJES = 50
+LIMITE_MAXIMO_MENSAJES = 100
 
 def validar_creacion(cuerpo):
     if not isinstance(cuerpo, dict):
@@ -167,3 +170,51 @@ class AnfitrionView(APIView):
                                   ['Debe ser un UUID.'])
         _, codigo_http = transferir_anfitrion(request.user, party_id, destinatario, version, clave)
         return Response(status=codigo_http)
+
+
+def validar_mensaje(cuerpo):
+    contenido = cuerpo.get('contenido') if isinstance(cuerpo, dict) else None
+    if not isinstance(contenido, str) or not contenido.strip():
+        raise datos_invalidos('Escribe un mensaje.', 'contenido', ['Este campo es obligatorio.'])
+    # Rejected here instead of in PostgreSQL: a text column refuses NUL with a 500.
+    if '\x00' in contenido:
+        raise datos_invalidos('El mensaje tiene caracteres no válidos.', 'contenido',
+                              ['No puede contener el carácter nulo.'])
+    try:
+        tamano = len(contenido.encode('utf-8'))
+    except UnicodeEncodeError:
+        # JSON accepts a lone surrogate such as "\ud800"; it is not valid UTF-8 text.
+        raise datos_invalidos('El mensaje tiene caracteres no válidos.', 'contenido',
+                              ['Debe ser texto Unicode válido.'])
+    if tamano > BYTES_MAXIMOS_MENSAJE:
+        raise datos_invalidos('El mensaje es demasiado largo.', 'contenido',
+                              [f'Máximo {BYTES_MAXIMOS_MENSAJE} bytes.'])
+    return contenido
+
+
+def validar_paginacion(parametros):
+    try:
+        limite = int(parametros.get('limite', LIMITE_MENSAJES))
+        antes_de = parametros.get('antes_de')
+        antes_de = None if antes_de is None else int(antes_de)
+    except ValueError:
+        raise datos_invalidos('La página de mensajes no es válida.')
+    if not 1 <= limite <= LIMITE_MAXIMO_MENSAJES:
+        raise datos_invalidos('La página de mensajes no es válida.', 'limite',
+                              [f'Entre 1 y {LIMITE_MAXIMO_MENSAJES}.'])
+    if antes_de is not None and antes_de < 1:
+        raise datos_invalidos('La página de mensajes no es válida.', 'antes_de',
+                              ['Debe ser un id de mensaje.'])
+    return antes_de, limite
+
+
+class MensajesView(APIView):
+    """GET y POST /api/v1/party/parties/{party_id}/mensajes (RF-26)."""
+
+    def get(self, request, party_id):
+        antes_de, limite = validar_paginacion(request.query_params)
+        return Response(listar_mensajes(request.user, party_id, antes_de, limite))
+
+    def post(self, request, party_id):
+        contenido = validar_mensaje(request.data)
+        return Response(enviar_mensaje(request.user, party_id, contenido), status=201)

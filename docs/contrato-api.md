@@ -188,7 +188,7 @@ Autenticado.
 
 Autenticado. Devuelve nombres públicos para mostrar participantes y autores: `{"resultados": [{"id": "uuid", "nombre_usuario": "axel"}]}`. Nunca devuelve correos.
 
-`PENDIENTE (Axel)`: decidir si `party` guarda una copia del `nombre_usuario` al ingresar, para no depender de `auth` en cada consulta de participantes.
+Decidido (T-04): `party` guarda una copia del `nombre_usuario` del token cuando alguien crea la party o se une (`miembro_party.nombre_usuario`). Así los miembros (4) y los autores del chat (4.6) llevan su nombre sin consultar a `auth`. Los nombres de usuario no se pueden cambiar, así que la copia no se desactualiza. Este endpoint queda para mostrar a quien no está en la party.
 
 ---
 
@@ -266,6 +266,7 @@ Estado completo de una party, usado en varias respuestas:
 ```
 
 - `estado` del miembro: `habilitado` o `expulsado`.
+- `nombre_usuario`: copia guardada al crear o unirse (ver 2.5). Es `null` solo en miembros que entraron antes de que existiera la copia y no han vuelto a entrar.
 - `conectado`: tiene una participación abierta y su WebSocket no superó los 15 s sin comunicación.
 - `orden_ingreso` define la sucesión (RF-22).
 - `codigo` solo se incluye si quien consulta es el anfitrión; los demás reciben `null`.
@@ -686,7 +687,6 @@ En `voz.senal` el cliente manda `para`; el servidor agrega `de` y solo lo reenv�
 | Tema | Sección | Responsable |
 |---|---|---|
 | Revocación de sesión con JWT (RF-04) | 1.3 | Axel y Darlington |
-| Nombres de usuario en `party` | 2.5 | Axel |
 | Vigencia del código de party | 4.1.1 | Mariana |
 | Quién puede avisar el fin de canción (tras T-14) | 5.3 | Darlington |
 | Límite de desfase y corrección | 5.3 | Darlington |

@@ -61,6 +61,15 @@ class UnirseTests(PruebasUnirse):
         self.assertTrue(yo['conectado'])
         self.assertEqual(estado['version'], 2)
 
+    def test_los_demas_ven_el_nombre_de_quien_entra(self):
+        usuario_id = uuid.uuid4()
+        self.unirse(usuario_id)
+        estado = self.cliente.get(
+            f'{self.URL}/{self.party_id}',
+            HTTP_AUTHORIZATION=f'Bearer {hacer_token(self.anfitrion_id)}').json()
+        nombres = {m['usuario_id']: m['nombre_usuario'] for m in estado['miembros']}
+        self.assertEqual(nombres[str(usuario_id)], 'axel')
+
     def test_deja_el_evento_de_ingreso_con_la_nueva_version(self):
         usuario_id = uuid.uuid4()
         self.unirse(usuario_id)
@@ -174,6 +183,13 @@ class ReconexionTests(PruebasUnirse):
         self.salir(usuario_id, 'desconexion', timedelta(seconds=61))
         self.unirse(usuario_id)
         self.assertEqual(self.obtener_permisos(usuario_id), (False, False))
+
+    def test_reingresar_completa_el_nombre_de_un_miembro_anterior_a_la_copia(self):
+        usuario_id = self.entrar_con_permisos()
+        MiembroParty.objects.filter(usuario_id=usuario_id).update(nombre_usuario=None)
+        self.salir(usuario_id, 'voluntaria', timedelta(seconds=5))
+        self.unirse(usuario_id)
+        self.assertEqual(MiembroParty.objects.get(usuario_id=usuario_id).nombre_usuario, 'axel')
 
     def test_volver_tras_salir_por_su_cuenta_entra_como_oyente(self):
         usuario_id = self.entrar_con_permisos()

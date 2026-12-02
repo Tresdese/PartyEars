@@ -213,7 +213,7 @@ class PartyActualTests(PruebasBase):
         creada = self.crear().json()
         party = Party.objects.get(id=creada['id'])
         otro = uuid.uuid4()
-        MiembroParty.objects.create(party=party, usuario_id=otro)
+        MiembroParty.objects.create(party=party, usuario_id=otro, nombre_usuario='darlington')
         ParticipacionParty.objects.create(party=party, usuario_id=otro)
 
         respuesta = self.consultar_actual(otro, nombre_usuario='darlington')
@@ -223,7 +223,7 @@ class PartyActualTests(PruebasBase):
         self.assertEqual(len(estado['miembros']), 2)
         nombres = {m['usuario_id']: m['nombre_usuario'] for m in estado['miembros']}
         self.assertEqual(nombres[str(otro)], 'darlington')
-        self.assertIsNone(nombres[creada['anfitrion_id']])
+        self.assertEqual(nombres[creada['anfitrion_id']], 'mariana')
 
     def test_una_party_finalizada_ya_no_es_la_actual(self):
         usuario_id = uuid.uuid4()
