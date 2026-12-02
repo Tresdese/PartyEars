@@ -74,7 +74,7 @@ class _PartyFalso implements PartyService {
 void main() {
     setUpAll(() async {
         SharedPreferences.setMockInitialValues({});
-        await Red.iniciar();
+        await Red.iniciar(simulado: true);
         PartyService.fabrica = () => _PartyFalso();
         SesionParty.fabrica = sesionFalsa;
         // A fake player instead of media_kit: tests have no native audio library.
@@ -121,6 +121,25 @@ void main() {
             await tester.pump();
 
             expect(find.text('Debe tener al menos 10 caracteres.'), findsOneWidget);
+        });
+
+        testWidgets('Cambiar de servidor cierra el diálogo sin errores y muestra el nuevo', (tester) async {
+            _useDesktopSize(tester);
+            final anterior = Red.instancia.servidor;
+            addTearDown(() => Red.instancia.cambiarServidor(anterior));
+            await tester.pumpWidget(const PartyEarsApp());
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Cambiar'));
+            await tester.pumpAndSettle();
+            await tester.enterText(find.byType(TextField).last, 'https://192.168.1.75:8443');
+            await tester.tap(find.text('Guardar'));
+            // Frame by frame: the bug showed while the dialog was still fading out.
+            for (var i = 0; i < 10; i++) {
+                await tester.pump(const Duration(milliseconds: 30));
+            }
+            await tester.pumpAndSettle();
+
+            expect(find.text('Servidor: https://192.168.1.75:8443'), findsOneWidget);
         });
 
         testWidgets('Muestra la pantalla de inicio de sesión', 

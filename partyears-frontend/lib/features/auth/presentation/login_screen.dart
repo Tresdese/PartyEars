@@ -143,6 +143,54 @@ class _BrandPanel extends StatelessWidget {
   );
 }
 
+/// Owns its text field controller: disposing it right after showDialog returned crashed the
+/// app, because the dialog still builds the field while its closing animation runs.
+class _DialogoServidor extends StatefulWidget {
+  const _DialogoServidor({required this.inicial});
+
+  final String inicial;
+
+  @override
+  State<_DialogoServidor> createState() => _DialogoServidorState();
+}
+
+class _DialogoServidorState extends State<_DialogoServidor> {
+  late final _campo = TextEditingController(text: widget.inicial);
+
+  @override
+  void dispose() {
+    _campo.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Servidor de PartyEars'),
+      content: TextField(
+        controller: _campo,
+        autofocus: true,
+        keyboardType: TextInputType.url,
+        decoration: const InputDecoration(
+          labelText: 'IP de una PC o https:// del servidor',
+          hintText: 'https://192.168.1.75:8443',
+        ),
+        onSubmitted: (texto) => Navigator.of(context).pop(texto),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_campo.text),
+          child: const Text('Guardar'),
+        ),
+      ],
+    );
+  }
+}
+
 class _LoginForm extends StatefulWidget {
   const _LoginForm();
 
@@ -168,34 +216,10 @@ class _LoginFormState extends State<_LoginForm> {
   }
 
   Future<void> _cambiarServidor() async {
-    final campo = TextEditingController(text: Red.instancia.servidor);
     final host = await showDialog<String>(
       context: context,
-      builder: (contexto) => AlertDialog(
-        title: const Text('Servidor de PartyEars'),
-        content: TextField(
-          controller: campo,
-          autofocus: true,
-          keyboardType: TextInputType.url,
-          decoration: const InputDecoration(
-            labelText: 'IP de una PC o https:// del servidor',
-            hintText: 'https://192.168.1.75:8443',
-          ),
-          onSubmitted: (texto) => Navigator.of(contexto).pop(texto),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(contexto).pop(),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(contexto).pop(campo.text),
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
+      builder: (_) => _DialogoServidor(inicial: Red.instancia.servidor),
     );
-    campo.dispose();
     final limpio = host == null ? '' : servidorDeTexto(host);
     if (limpio.isEmpty) return;
     // The saved party code belongs to the old backend's database session.
