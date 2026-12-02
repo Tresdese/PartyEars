@@ -5,6 +5,8 @@ from django.conf import settings
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 
+from apps.users.revocacion import esta_revocada
+
 
 class UsuarioToken:
     """Usuario extraído del JWT emitido por auth."""
@@ -40,6 +42,9 @@ class JWTAuthentication(BaseAuthentication):
             )
             usuario_id = uuid.UUID(str(contenido['sub']))
         except (jwt.PyJWTError, ValueError):
+            raise AuthenticationFailed()
+
+        if esta_revocada(contenido.get('sid')):
             raise AuthenticationFailed()
 
         return UsuarioToken(usuario_id, contenido.get('nombre_usuario'), contenido.get('sid')), partes[1]

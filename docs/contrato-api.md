@@ -58,7 +58,7 @@ El cliente guarda la URL base de cada servicio en configuración (T-50), nunca f
 - Los demás servicios validan la firma con la clave pública de `auth`, sin llamarlo.
 - Sin token, con token inválido o vencido: `401 TOKEN_INVALIDO`. El cliente intenta una vez renovar (2.3) y, si falla, vuelve al inicio de sesión.
 
-`PENDIENTE (Axel y Darlington)`: RF-04 pide que tras cerrar sesión "la sesión anterior deje de autorizar operaciones". Un JWT sigue siendo válido hasta su `exp` aunque se cierre la sesión. Propuesta: vida del token de acceso de **5 minutos** y, al cerrar sesión, `auth` publica `sesion.revocada` con el `sid` para que `party`, `queue` y `streaming` cierren los WebSocket de esa sesión y rechacen ese `sid` hasta que expire. Requiere agregar `auth.eventos` a RabbitMQ.
+Decidido (T-04, RF-04): el token de acceso vive **5 minutos**. Al cerrar sesión, `auth` anota el `sid` como revocado en Redis durante 5 minutos, la vida máxima de un token. `music`, `party`, `queue` y `streaming` consultan esa lista en cada petición y en cada `autenticar` del WebSocket, y responden `401 TOKEN_INVALIDO` o cierran con `4001`. `auth` también avisa por el channel layer y los WebSocket abiertos con esa sesión se cierran con `4001` al instante. Redis en lugar de RabbitMQ: cada servicio corre en varias réplicas sin memoria compartida, así que la lista tenía que estar en Redis de todos modos. Si Redis no responde, los servicios aceptan el token: lo peor es que una sesión cerrada siga valiendo hasta su `exp`.
 
 ### 1.4 Errores
 
@@ -182,7 +182,7 @@ Autenticado.
 { "token_renovacion": "opaco" }
 ```
 
-`204`. Revoca la sesión. El cliente, antes de llamar, detiene audio y voz y sale de la party (4.1.3). Ver `PENDIENTE` de 1.3.
+`204`. Revoca la sesión en todos los servicios (1.3). El cliente, antes de llamar, detiene audio y voz y sale de la party (4.1.3).
 
 ### 2.5 `GET /api/v1/auth/usuarios?ids=uuid1,uuid2`
 
@@ -597,7 +597,7 @@ Cierres del servidor (código de cierre WebSocket):
 
 | Código | Motivo |
 |---|---|
-| 4001 | Sin token, token inválido o vencido |
+| 4001 | Sin token, token inválido o vencido, o sesión cerrada (1.3) |
 | 4003 | No es miembro, fue expulsado o tiene la voz bloqueada |
 | 4004 | La party no existe |
 | 4010 | La party finalizó |
@@ -707,7 +707,6 @@ En `voz.senal` el cliente manda `para`; el servidor agrega `de` y solo lo reenv�
 
 | Tema | Sección | Responsable |
 |---|---|---|
-| Revocación de sesión con JWT (RF-04) | 1.3 | Axel y Darlington |
 | Vigencia del código de party | 4.1.1 | Mariana |
 | Quién puede avisar el fin de canción (tras T-14) | 5.3 | Darlington |
 | Límite de desfase y corrección | 5.3 | Darlington |

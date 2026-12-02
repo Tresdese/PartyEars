@@ -2,6 +2,7 @@ import uuid
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
 
+from asgiref.sync import sync_to_async
 from channels.db import database_sync_to_async
 from channels.layers import get_channel_layer
 from channels.routing import URLRouter
@@ -13,6 +14,7 @@ from apps.parties.eventos import publicar as publicar_en_party
 from apps.streaming.models import SesionVoz
 from apps.streaming.routing import websocket_urlpatterns
 from apps.streaming.servicios import entrar, restringir
+from apps.users.revocacion import revocar
 from .utilidades import CLAVE_PUBLICA, hacer_token, party_simulada, vaciar_tablas_streaming
 
 
@@ -40,6 +42,19 @@ class WebSocketVozTests(IsolatedAsyncioTestCase):
         for cliente in self.abiertos:
             await cliente.disconnect()
         await database_sync_to_async(vaciar_tablas_streaming)()
+
+    async def test_cerrar_sesion_saca_de_la_voz(self):
+        sid = str(uuid.uuid4())
+        cliente = WebsocketCommunicator(URLRouter(websocket_urlpatterns),
+                                        f'/ws/v1/streaming/parties/{self.party_id}/')
+        await cliente.connect()
+        self.abiertos.append(cliente)
+        await cliente.send_json_to({'tipo': 'autenticar',
+                                    'datos': {'token': hacer_token(self.oyente_id, sid=sid)}})
+        self.assertEqual((await cliente.receive_json_from(timeout=1))['tipo'], 'autenticado')
+        await sync_to_async(revocar)([sid], 60)
+        salida = await cliente.receive_output(timeout=1)
+        self.assertEqual((salida['type'], salida.get('code')), ('websocket.close', 4001))
 
     async def conectar(self, usuario_id):
         cliente = WebsocketCommunicator(URLRouter(websocket_urlpatterns),

@@ -3,6 +3,7 @@ import uuid
 from unittest import IsolatedAsyncioTestCase
 
 import jwt
+from asgiref.sync import sync_to_async
 from channels.db import database_sync_to_async
 from channels.routing import URLRouter
 from channels.testing import WebsocketCommunicator
@@ -12,6 +13,7 @@ from django.utils import timezone
 from apps.parties.eventos import publicar
 from apps.parties.models import MiembroParty, ParticipacionParty, Party
 from apps.parties.routing import websocket_urlpatterns
+from apps.users.revocacion import revocar
 
 from .utilidades import (CLAVE_PRIVADA, CLAVE_PUBLICA, OTRA_CLAVE_PRIVADA, agregar_miembro,
                          crear_party_en_bd, vaciar_tablas_party)
@@ -84,6 +86,30 @@ class WebSocketPartyTests(IsolatedAsyncioTestCase):
         self.assertEqual(salida['type'], 'websocket.close',
                          f'se esperaba un cierre y llegó {salida}')
         return salida.get('code')
+
+    async def esperar_cierre(self, cliente, codigo):
+        salida = await cliente.receive_output(timeout=1)
+        self.assertEqual((salida['type'], salida.get('code')), ('websocket.close', codigo))
+
+    async def test_sesion_cerrada_no_autentica(self):
+        usuario_id = await self.agregar_miembro()
+        sid = str(uuid.uuid4())
+        await sync_to_async(revocar)([sid], 60)
+        cliente = await self.conectar()
+        await self.autenticar_sin_respuesta(cliente, token(sub=str(usuario_id), sid=sid))
+        await self.esperar_cierre(cliente, 4001)
+
+    async def test_cerrar_sesion_cierra_el_websocket_de_esa_sesion(self):
+        usuario_id = await self.agregar_miembro()
+        vieja, nueva = str(uuid.uuid4()), str(uuid.uuid4())
+        cliente = await self.conectar()
+        await self.autenticar(cliente, token(sub=str(usuario_id), sid=vieja))
+        # Renewing the token brings a new sid: closing the old session must not close it.
+        await self.autenticar(cliente, token(sub=str(usuario_id), sid=nueva))
+        await sync_to_async(revocar)([vieja], 60)
+        self.assertTrue(await cliente.receive_nothing(timeout=0.3))
+        await sync_to_async(revocar)([nueva], 60)
+        await self.esperar_cierre(cliente, 4001)
 
     async def test_miembro_conectado_recibe_autenticado_con_la_version(self):
         cliente = await self.conectar()

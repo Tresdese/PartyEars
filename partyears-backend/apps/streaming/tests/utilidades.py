@@ -13,9 +13,10 @@ CLAVE_PUBLICA = _PRIVADA.public_key().public_bytes(
     serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
 
 
-def hacer_token(usuario_id, vence_en=300):
+def hacer_token(usuario_id, vence_en=300, sid=None):
     ahora = int(time.time())
-    return jwt.encode({'sub': str(usuario_id), 'iat': ahora, 'exp': ahora + vence_en},
+    return jwt.encode({'sub': str(usuario_id), 'sid': sid or str(uuid.uuid4()), 'iat': ahora,
+                       'exp': ahora + vence_en},
                       _PRIVADA, algorithm='RS256')
 
 

@@ -23,12 +23,13 @@ CLAVE_PRIVADA, CLAVE_PUBLICA = _generar_par_de_claves()
 OTRA_CLAVE_PRIVADA, _ = _generar_par_de_claves()
 
 
-def hacer_token(usuario_id=None, clave=CLAVE_PRIVADA, vence_en=300, nombre_usuario='mariana'):
+def hacer_token(usuario_id=None, clave=CLAVE_PRIVADA, vence_en=300, nombre_usuario='mariana',
+                sid=None):
     ahora = int(time.time())
     datos = {
         'sub': str(usuario_id or uuid.uuid4()),
         'nombre_usuario': nombre_usuario,
-        'sid': str(uuid.uuid4()),
+        'sid': sid or str(uuid.uuid4()),
         'iat': ahora,
         'exp': ahora + vence_en,
     }
