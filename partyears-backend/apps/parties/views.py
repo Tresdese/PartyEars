@@ -180,7 +180,13 @@ def validar_mensaje(cuerpo):
     if '\x00' in contenido:
         raise datos_invalidos('El mensaje tiene caracteres no válidos.', 'contenido',
                               ['No puede contener el carácter nulo.'])
-    if len(contenido.encode('utf-8')) > BYTES_MAXIMOS_MENSAJE:
+    try:
+        tamano = len(contenido.encode('utf-8'))
+    except UnicodeEncodeError:
+        # JSON accepts a lone surrogate such as "\ud800"; it is not valid UTF-8 text.
+        raise datos_invalidos('El mensaje tiene caracteres no válidos.', 'contenido',
+                              ['Debe ser texto Unicode válido.'])
+    if tamano > BYTES_MAXIMOS_MENSAJE:
         raise datos_invalidos('El mensaje es demasiado largo.', 'contenido',
                               [f'Máximo {BYTES_MAXIMOS_MENSAJE} bytes.'])
     return contenido

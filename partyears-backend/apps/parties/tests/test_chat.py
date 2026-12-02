@@ -106,6 +106,12 @@ class ChatTests(PruebasBase):
                                      'DATOS_INVALIDOS')
         self.assertFalse(MensajeChat.objects.exists())
 
+    def test_caracter_unicode_mal_formado_es_dato_invalido(self):
+        respuesta = self.cliente.post(
+            self.url, '{"contenido": "\\ud800"}', content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {hacer_token(self.anfitrion_id)}')
+        self.verificar_error(respuesta, 400, 'DATOS_INVALIDOS')
+
     def test_acepta_justo_4096_bytes(self):
         self.assertEqual(self.enviar(self.anfitrion_id, 'ñ' * 2048).status_code, 201)
 
