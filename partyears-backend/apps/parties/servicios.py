@@ -8,6 +8,7 @@ from django.conf import settings
 from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 from redis.exceptions import RedisError
+from .archivo_chat import archivar_chat
 from .codigos import generar_codigo
 from .errores import ErrorApi
 from apps.mensajeria.publicador import TIPO_OPERACION, datos_operacion
@@ -504,6 +505,9 @@ def _finalizar(party, motivo, ahora, pendientes):
     party.participaciones.filter(salida_en__isnull=True).update(salida_en=ahora, motivo_salida='fin_party')
     party.finalizada_en = ahora
     Party.objects.filter(id=party.id).update(finalizada_en=ahora)
+    # After the commit instead of inside it: a failed archive must not undo the finalization;
+    # the messages stay and cerrar_desconectados retries on the next start (robust logs it).
+    transaction.on_commit(lambda: archivar_chat(party.id), robust=True)
     _registrar_evento(party, 'party.finalizada', {'finalizada_en': fecha_iso(ahora), 'motivo': motivo}, ahora, pendientes)
 
 
