@@ -109,6 +109,18 @@ class PartyService {
         return (respuesta['version'] as num).toInt();
     }
 
+    /// Contrato 4.5: solo el anfitrión. El destinatario debe estar conectado y habilitado.
+    Future<void> transferir(String partyId, String usuarioId, {required int versionEsperada}) async {
+        await _api.post(Servicio.party, '/parties/$partyId/anfitrion',
+                        cuerpo: {'usuario_id': usuarioId, 'version_esperada': versionEsperada}, idempotente: true);
+    }
+
+    /// Contrato 4.5: solo el anfitrión. [accion] es `expulsar` o `rehabilitar`.
+    Future<void> cambiarEstadoMiembro(String partyId, String usuarioId, String accion, {required int versionEsperada}) async {
+        await _api.post(Servicio.party, '/parties/$partyId/miembros/$usuarioId/$accion',
+                        cuerpo: {'version_esperada': versionEsperada}, idempotente: true);
+    }
+
     static Map<String, dynamic> _comoMapa(Object? respuesta) {
         if (respuesta is! Map<String, dynamic>) {
             throw const ApiException(

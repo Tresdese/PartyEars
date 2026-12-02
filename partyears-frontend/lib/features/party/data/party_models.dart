@@ -5,6 +5,7 @@ class MiembroParty {
         required this.puedeModificarCola,
         required this.conectado,
         this.nombreUsuario,
+        this.expulsado = false,
     });
 
     factory MiembroParty.desdeJson(Map<String, dynamic> json) => MiembroParty(
@@ -13,6 +14,7 @@ class MiembroParty {
         puedeAportar: json['puede_aportar'] as bool? ?? false,
         puedeModificarCola: json['puede_modificar_cola'] as bool? ?? false,
         conectado: json['conectado'] as bool? ?? false,
+        expulsado: json['estado'] == 'expulsado',
     );
 
     final String usuarioId;
@@ -20,6 +22,7 @@ class MiembroParty {
     final bool puedeAportar;
     final bool puedeModificarCola;
     final bool conectado;
+    final bool expulsado;
 
     String get nombreVisible => nombreUsuario ?? 'Usuario ${usuarioId.substring(0, usuarioId.length.clamp(0, 8))}';
 }

@@ -35,7 +35,7 @@ class _PartyEnCursoState extends State<PartyEnCurso> {
 
     void _alCambiar() {
         final mensaje = switch (_sesion.cierre) {
-            WsMotivoCierre.sinAcceso => 'Ya no estás en esta party',
+            WsMotivoCierre.sinAcceso => _sesion.meExpulsaron ? 'El anfitrión te expulsó de la party' : 'Ya no estás en esta party',
             WsMotivoCierre.partyNoExiste => 'Esta party no existe',
             _ => null,
         };
@@ -45,6 +45,7 @@ class _PartyEnCursoState extends State<PartyEnCurso> {
         }
     }
 
+    bool get _administra => _sesion.esAnfitrion && _sesion.conectada;
     bool get _esMovil => Theme.of(context).platform == TargetPlatform.android;
     bool get _terminada => _sesion.cierre == WsMotivoCierre.partyFinalizada && !_saliendo;
 
@@ -103,6 +104,23 @@ class _PartyEnCursoState extends State<PartyEnCurso> {
         _mostrar(await _sesion.cambiarPermisos(miembro, puedeAportar: aportar, puedeModificarCola: modificar));
     }
 
+    Future<void> _transferir(MiembroParty miembro) async {
+        final texto = '¿Deseas transferir el cargo de anfitrión a ${miembro.nombreVisible}? Perderás el control de la reproducción y de los participantes';
+        if (!await _confirmar(texto, 'Transferir')) return;
+        _mostrar(await _sesion.transferir(miembro));
+    }
+
+    Future<void> _expulsar(MiembroParty miembro) async {
+        final texto = '¿Deseas expulsar a ${miembro.nombreVisible}? No podrá volver a entrar hasta que lo rehabilites';
+        if (!await _confirmar(texto, 'Expulsar')) return;
+        _mostrar(await _sesion.expulsar(miembro));
+    }
+
+    Future<void> _rehabilitar(MiembroParty miembro) async {
+        if (!await _confirmar('¿Deseas permitir que ${miembro.nombreVisible} vuelva a unirse?', 'Rehabilitar')) return;
+        _mostrar(await _sesion.rehabilitar(miembro));
+    }
+
     @override
     Widget build(BuildContext context) {
         return ListenableBuilder(
@@ -155,14 +173,19 @@ class _PartyEnCursoState extends State<PartyEnCurso> {
                     const Divider(height: 32),
                     Text('Participantes', style: Theme.of(context).textTheme.titleMedium),
                     for (final m in _sesion.party.miembros)
-                        _Participante(
-                            miembro: m,
-                            esAnfitrion: m.usuarioId == _sesion.party.anfitrionId,
-                            // P-07 only for the host, and never on the host's own row (contract 4.4).
-                            permisos: _sesion.esAnfitrion && m.usuarioId != _sesion.party.anfitrionId && _sesion.conectada
-                                ? (aportar, modificar) => _cambiarPermisos(m, aportar, modificar)
-                                : null,
-                        ),
+                        if (m.usuarioId == _sesion.party.anfitrionId || !_administra)
+                            _Participante(miembro: m, esAnfitrion: m.usuarioId == _sesion.party.anfitrionId)
+                        else
+                            // P-07 only for the host, and never on the host's own row (contract 4.4, 4.5).
+                            _Participante(
+                                miembro: m,
+                                esAnfitrion: false,
+                                permisos: m.expulsado ? null : (aportar, modificar) => _cambiarPermisos(m, aportar, modificar),
+                                // Transfer needs the member connected and not expelled (contract 4.5).
+                                transferir: m.conectado && !m.expulsado ? () => _transferir(m) : null,
+                                expulsar: m.expulsado ? null : () => _expulsar(m),
+                                rehabilitar: m.expulsado ? () => _rehabilitar(m) : null,
+                            ),
                     const Divider(height: 32),
                     ListTile(
                         leading: const Icon(Icons.mic_none),
@@ -284,7 +307,8 @@ class _Conexion extends StatelessWidget {
 }
 
 class _Participante extends StatelessWidget {
-    const _Participante({required this.miembro, required this.esAnfitrion, this.permisos});
+    const _Participante({required this.miembro, required this.esAnfitrion, this.permisos, this.transferir, this.expulsar,
+                         this.rehabilitar});
 
     final MiembroParty miembro;
     final bool esAnfitrion;
@@ -292,17 +316,34 @@ class _Participante extends StatelessWidget {
     /// Solo para el anfitrión (P-07): recibe los dos permisos nuevos.
     final void Function(bool puedeAportar, bool puedeModificarCola)? permisos;
 
+    /// Solo para el anfitrión (P-07, CU-23, CU-24); null oculta la opción.
+    final VoidCallback? transferir;
+    final VoidCallback? expulsar;
+    final VoidCallback? rehabilitar;
+
     @override
     Widget build(BuildContext context) {
         final nombre = miembro.nombreVisible;
+        final acciones = [
+            if (transferir != null) ('Hacer anfitrión', transferir!),
+            if (expulsar != null) ('Expulsar', expulsar!),
+            if (rehabilitar != null) ('Rehabilitar', rehabilitar!),
+        ];
         return ListTile(
             leading: StatusDot(color: miembro.conectado ? AppColors.success : AppColors.muted),
             title: Text(esAnfitrion ? '$nombre (anfitrión)' : nombre),
+            trailing: acciones.isEmpty
+                ? null
+                : PopupMenuButton<VoidCallback>(
+                    tooltip: 'Acciones sobre $nombre',
+                    onSelected: (accion) => accion(),
+                    itemBuilder: (_) => [for (final (texto, accion) in acciones) PopupMenuItem(value: accion, child: Text(texto))],
+                ),
             // Chips under the name instead of as trailing: two chips overflow a 360 px phone row.
             subtitle: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                    Text(miembro.conectado ? 'Conectado' : 'Desconectado'),
+                    Text(miembro.expulsado ? 'Expulsado' : miembro.conectado ? 'Conectado' : 'Desconectado'),
                     if (permisos != null)
                         Wrap(
                             spacing: 8,

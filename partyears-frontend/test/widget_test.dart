@@ -63,6 +63,12 @@ class _PartyFalso implements PartyService {
     @override
     Future<int> cambiarPermisos(String partyId, String usuarioId, {required bool puedeAportar, required bool puedeModificarCola,
                                 required int versionEsperada}) async => versionEsperada + 1;
+
+    @override
+    Future<void> transferir(String partyId, String usuarioId, {required int versionEsperada}) async {}
+
+    @override
+    Future<void> cambiarEstadoMiembro(String partyId, String usuarioId, String accion, {required int versionEsperada}) async {}
 }
 
 void main() {
