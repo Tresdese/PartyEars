@@ -241,7 +241,7 @@ class Cliente:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--url', required=True,
-                        help='ws://<ip>:8003/ws/v1/party/parties/<party_id>/')
+                        help='URL del WebSocket de party; ver el ejemplo en README.md.')
     parser.add_argument('--token', required=True, help='token de controlar.py token')
     parser.add_argument('--audio', required=True)
     parser.add_argument('--nombre', default=os.uname().nodename)
