@@ -19,3 +19,6 @@ if 'apps.parties' in settings.INSTALLED_APPS:
 
 if 'apps.musicqueue' in settings.INSTALLED_APPS:
     urlpatterns.append(path('', include('apps.musicqueue.urls')))
+
+if 'apps.streaming' in settings.INSTALLED_APPS:
+    urlpatterns.append(path('', include('apps.streaming.urls')))
