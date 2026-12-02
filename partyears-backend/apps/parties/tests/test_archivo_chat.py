@@ -93,6 +93,18 @@ class ArchivoChatTests(PruebasBase):
         self.assertEqual(self.bloques(), [])
         self.assertEqual(MensajeChat.objects.count(), 1)
 
+    def test_separadores_de_linea_unicode_dentro_del_mensaje(self):
+        originales = [self.enviar('hola\u2028mundo\u0085fin'), self.enviar('otro')]
+        self.finalizar()
+        self.assertEqual(self.archivados(), originales)
+
+    def test_una_party_que_falla_no_detiene_el_reintento_de_las_demas(self):
+        self.enviar('hola')
+        with patch('apps.parties.archivo_chat.verificar', side_effect=ArchivoInvalido('x')):
+            self.finalizar()
+            self.assertEqual(archivar_chats_pendientes(), 1)
+        self.assertEqual(MensajeChat.objects.count(), 1)
+
     def test_party_sin_mensajes_no_deja_bloques(self):
         self.finalizar()
         self.assertEqual(self.bloques(), [])

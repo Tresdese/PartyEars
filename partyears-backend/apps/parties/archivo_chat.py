@@ -1,11 +1,14 @@
 """Archivo técnico del chat al finalizar la party (RF-33, especificación de BD 3.3)."""
 import hashlib
 import json
+import logging
 
 import zstandard
 from django.db import connection, transaction
 
 from .models import MensajeChat, Party
+
+logger = logging.getLogger(__name__)
 
 # BD specification 3.3 and the CHECK on archivo_chat.bytes_originales.
 BYTES_MAXIMOS_BLOQUE = 4 * 1024 * 1024
@@ -33,7 +36,9 @@ def serializar(mensaje):
 def leer_bloque(contenido_zstd):
     """Mensajes de un bloque archivado, en orden."""
     original = zstandard.ZstdDecompressor().decompress(contenido_zstd)
-    return [json.loads(linea) for linea in original.decode('utf-8').splitlines()]
+    # Splitting on b'\n' instead of splitlines(): a message may contain U+2028 or U+0085,
+    # which splitlines() also treats as line ends. Every record ends with '\n'.
+    return [json.loads(linea) for linea in original.split(b'\n')[:-1]]
 
 
 def verificar(original, comprimido, huella, ids):
@@ -101,5 +106,10 @@ def archivar_chats_pendientes():
     party_ids = set(MensajeChat.objects.filter(miembro__party__finalizada_en__isnull=False)
                     .values_list('miembro__party_id', flat=True))
     for party_id in party_ids:
-        archivar_chat(party_id)
+        try:
+            archivar_chat(party_id)
+        except Exception:
+            # Logged instead of raised: this runs before party starts, and one party whose
+            # chat cannot be archived must not keep the whole service down.
+            logger.exception('No se pudo archivar el chat de la party %s', party_id)
     return len(party_ids)
