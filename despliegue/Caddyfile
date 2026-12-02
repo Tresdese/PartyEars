@@ -32,6 +32,13 @@ https://192.168.1.75:8443, https://localhost:8443 {
 	handle /ws/v1/party/* {
 		reverse_proxy 127.0.0.1:8003
 	}
+	# streaming runs as one process (servicio.sh): REST and WebSocket go to the same one.
+	handle /api/v1/streaming/* {
+		reverse_proxy 127.0.0.1:8005
+	}
+	handle /ws/v1/streaming/* {
+		reverse_proxy 127.0.0.1:8005
+	}
 	handle /api/v1/queue/* {
 		reverse_proxy 127.0.0.1:8004 127.0.0.1:8014 127.0.0.1:8024 127.0.0.1:8034 {
 			lb_policy least_conn

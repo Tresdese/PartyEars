@@ -8,6 +8,7 @@ cliente ──HTTPS/WSS :8443──> Caddy ──HTTP 127.0.0.1──> auth :800
                                                        music :8002 :8012 :8022 :8032
                                                        party :8003 :8013 :8023 :8033 (WebSocket solo en :8003)
                                                        queue :8004 :8014 :8024 :8034
+                                                       streaming :8005 (REST y WebSocket de voz)
                              workers: party-eventos, queue-eventos, logs-eventos (RabbitMQ)
 ```
 
@@ -17,6 +18,7 @@ un único hilo bajo ASGI, y eso hacía que no se cumpliera RNF-01 con 20 cliente
 comparten memoria: la concurrencia se resuelve con bloqueos en PostgreSQL y los eventos van por
 Redis. El WebSocket de party queda en una sola réplica (`:8003`), que guarda en memoria los sockets
 abiertos de cada usuario. `queue` llega a party por `http://127.0.0.1:8010`, que también reparte.
+`streaming` corre en un solo proceso por la misma razón: guarda en memoria los sockets de voz.
 
 Los servicios escuchan solo en `127.0.0.1`: desde otra máquina no se llega a ellos sin pasar
 por HTTPS. Las bases PostgreSQL no pasan por el proxy; quién llega a ellas lo decide el firewall del
@@ -34,7 +36,8 @@ cd ~/partyears-servidor && git pull && ./despliegue/instalar.sh
 `instalar.sh` crea el `venv`, instala dependencias, genera las llaves JWT del servidor
 (`partyears-backend/claves/`), escribe el `.env` con una `SECRET_KEY` nueva y los secretos de la
 carpeta `PARTYEARS_SECRETOS` (`generar-env.sh`), descarga Caddy con su suma de verificación e
-instala los servicios de usuario de systemd. Se puede correr las veces que haga falta.
+aplica las migraciones de los seis servicios e instala los servicios de usuario de systemd. Se
+puede correr las veces que haga falta.
 
 Requisitos que piden `sudo`, una sola vez:
 
