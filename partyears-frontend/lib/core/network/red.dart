@@ -26,11 +26,7 @@ class Red {
     /// The backend moves between machines (the professor picks whose PC runs it), so the host
     /// is chosen in the app and saved instead of fixed when compiling (PARTYEARS_HOST).
     Future<void> cambiarServidor(String servidor) async {
-        final texto = servidor.trim();
-        // https: one address for every service behind the proxy; otherwise a dev PC.
-        config = texto.startsWith('https://')
-            ? ApiConfig.desdeHost(texto.substring('https://'.length), seguro: true)
-            : ApiConfig.desdeHost(texto);
+        config = ApiConfig.desdeTexto(servidor);
         final cliente = api;
         if (cliente is HttpApiClient) cliente.config = config;
         await config.guardar();

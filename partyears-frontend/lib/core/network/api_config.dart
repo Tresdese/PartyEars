@@ -22,6 +22,15 @@ class ApiConfig {
         return ApiConfig({for (final s in Servicio.values) s: seguro ? 'https://$host' : 'http://$host:${s.puertoDesarrollo}',});
     }
 
+    /// The server as typed in the app or in PARTYEARS_HOST: https means one address for every
+    /// service behind the proxy (T-22); otherwise the host of a dev PC, one port per service.
+    factory ApiConfig.desdeTexto(String servidor) {
+        final texto = servidor.trim();
+        return texto.startsWith('https://')
+            ? ApiConfig.desdeHost(texto.substring('https://'.length), seguro: true)
+            : ApiConfig.desdeHost(texto);
+    }
+
     static const _clave = 'partyears.urls';
     static const _hostPorDefecto = String.fromEnvironment('PARTYEARS_HOST', defaultValue: 'localhost');
 
@@ -44,7 +53,7 @@ class ApiConfig {
     static String _sinBarraFinal(String url) => url.endsWith('/') ? url.substring(0, url.length - 1) : url;
 
     static Future<ApiConfig> cargar() async {
-        final porDefecto = ApiConfig.desdeHost(_hostPorDefecto);
+        final porDefecto = ApiConfig.desdeTexto(_hostPorDefecto);
 
         try {
             final prefs = await SharedPreferences.getInstance();
