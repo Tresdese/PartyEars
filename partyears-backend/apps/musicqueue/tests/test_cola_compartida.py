@@ -5,6 +5,7 @@ from django.db import connection
 
 from apps.mensajeria.publicador import TIPO_OPERACION
 from apps.musicqueue.models import Cola, ElementoCola, EventoSalida
+from apps.parties.errores import ErrorApi
 from .utilidades import PruebasCola, PruebasColaConcurrentes
 
 
@@ -62,6 +63,17 @@ class AgregarTests(PruebasCola):
 
     def test_permiso_de_modificar_no_basta_para_agregar(self):
         self.verificar_error(self.agregar(self.modificador_id), 403, 'SIN_PERMISO')
+
+    def test_audio_no_disponible_no_se_agrega(self):
+        self.music.side_effect = ErrorApi(410, 'AUDIO_NO_DISPONIBLE', 'x')
+        self.verificar_error(self.agregar(), 410, 'AUDIO_NO_DISPONIBLE')
+        self.assertFalse(ElementoCola.objects.exists())
+
+    def test_el_reintento_de_un_agregado_confirmado_no_consulta_music(self):
+        clave, recurso = uuid.uuid4(), uuid.uuid4()
+        self.agregar(clave=clave, recurso=recurso)
+        self.music.side_effect = ErrorApi(503, 'SERVICIO_NO_DISPONIBLE', 'x')
+        self.assertEqual(self.agregar(clave=clave, recurso=recurso).status_code, 201)
 
     def test_reintento_con_la_misma_clave_no_duplica(self):
         clave, recurso = uuid.uuid4(), uuid.uuid4()

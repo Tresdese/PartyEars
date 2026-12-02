@@ -1,6 +1,7 @@
 import hashlib
 import json
 import logging
+import math
 import uuid
 from datetime import timedelta, timezone as zona_utc
 
@@ -27,6 +28,8 @@ OPERACION_TERMINADA = 'cola.terminada'
 ADELANTO_ARRANQUE = timedelta(milliseconds=1500)
 ACCIONES_DEL_ANFITRION = ('iniciar', 'pausar', 'reanudar', 'buscar')
 ESTADOS_VISIBLES = ('pendiente', 'reproduciendo', 'pausada')
+# A member's player may end a little before the server's clock says so (contract 5.3).
+MARGEN_FIN_MS = 2000
 PERMISO_APORTAR = 'puede_aportar'
 PERMISO_MODIFICAR = 'puede_modificar_cola'
 CAMPO_PARTY = 'party_id'
@@ -61,11 +64,15 @@ def exigir_anfitrion(party, usuario_id):
         raise ErrorApi(403, 'NO_ES_ANFITRION', 'Solo el anfitrión controla la reproducción.')
 
 
+def _miembro(party, usuario_id):
+    return next((m for m in party['miembros'] if m['usuario_id'] == str(usuario_id)), None)
+
+
 def exigir_permiso(party, usuario_id, permiso):
     """El anfitrión siempre puede; los demás, según su permiso (RF-11 a RF-13)."""
     if es_anfitrion(party, usuario_id):
         return
-    miembro = next((m for m in party['miembros'] if m['usuario_id'] == str(usuario_id)), None)
+    miembro = _miembro(party, usuario_id)
     if miembro is None or not miembro[permiso]:
         raise ErrorApi(403, 'SIN_PERMISO', 'No tienes permiso para cambiar la cola.')
 
@@ -170,6 +177,11 @@ def consultar_mi_cola(usuario_id):
     return _consultar(_de_usuario(usuario_id))
 
 
+def operacion_confirmada(actor_id, clave):
+    """Si ya hay un resultado guardado con esa clave: el reintento lo recibe sin otra consulta."""
+    return OperacionConfirmada.objects.filter(actor_id=actor_id, clave=clave).exists()
+
+
 def _operacion_previa(actor_id, clave, solicitud):
     previa = OperacionConfirmada.objects.filter(actor_id=actor_id, clave=clave).first()
     if previa is not None and bytes(previa.solicitud_sha256) != solicitud:
@@ -258,7 +270,6 @@ def _agregar(propietario, usuario_id, recurso_audio_id, clave):
     if previa is not None:
         return estado_cola(cola), previa.codigo_respuesta
 
-    # TODO(T-14): check with music that the audio exists (410 AUDIO_NO_DISPONIBLE).
     ahora = timezone.now()
     ultimo = cola.elementos.aggregate(Max('orden'))['orden__max'] or 0
     ElementoCola.objects.create(cola=cola, recurso_audio_id=recurso_audio_id,
@@ -463,7 +474,20 @@ def cambiar_mi_reproduccion(usuario_id, accion, elemento_id, posicion_ms, clave)
                                  posicion_ms, clave)
 
 
-def _terminar(propietario, usuario_id, elemento_id, clave):
+def exigir_conectado(party, usuario_id):
+    miembro = _miembro(party, usuario_id)
+    if miembro is None or miembro['estado'] != 'habilitado' or not miembro['conectado']:
+        raise ErrorApi(409, 'PARTICIPANTE_NO_CONECTADO',
+                       'El participante ya no está conectado a la party.')
+
+
+def recurso_del_elemento(party_id, elemento_id):
+    """recurso_audio_id del elemento en la cola de la party, o None si no está en ella."""
+    return (ElementoCola.objects.filter(id=elemento_id, cola__party_id=party_id)
+            .values_list('recurso_audio_id', flat=True).first())
+
+
+def _terminar(propietario, usuario_id, elemento_id, clave, posicion_minima_ms=None):
     _bloquear_clave(usuario_id, clave)
     campo, valor = propietario
     solicitud = huella({'operacion': OPERACION_TERMINADA, campo: valor,
@@ -475,6 +499,8 @@ def _terminar(propietario, usuario_id, elemento_id, clave):
         return estado_reproduccion(cola, actual), 200
 
     ahora = timezone.now()
+    if posicion_minima_ms is not None and _posicion_actual(actual, ahora) < posicion_minima_ms:
+        raise ErrorApi(409, 'CANCION_EN_CURSO', 'La canción todavía no termina.')
     _cerrar_actual(actual, 'reproducida', ahora)
     actual = _iniciar_siguiente(cola, ahora)
     _registrar_operacion(cola, usuario_id, clave, OPERACION_TERMINADA, solicitud, 200, ahora)
@@ -485,12 +511,19 @@ def _terminar(propietario, usuario_id, elemento_id, clave):
 
 
 @transaction.atomic
-def terminar_elemento(party, usuario_id, elemento_id, clave):
-    """RF-16. Avanza una sola vez: si ya no es el actual, responde el estado sin cambiarlo."""
-    # TODO(T-14): only the host instead of any member (contract 5.3 proposal): without the
-    # duration from music the server cannot tell a real end from a member skipping songs.
-    exigir_anfitrion(party, usuario_id)
-    return _terminar(_de_party(party['id']), usuario_id, elemento_id, clave)
+def terminar_elemento(party, usuario_id, elemento_id, clave, duracion_ms=None):
+    """RF-16. Avanza una sola vez: si ya no es el actual, responde el estado sin cambiarlo.
+
+    El anfitrión puede avisar en cualquier momento; otro miembro conectado, solo cuando la
+    posición según el servidor llegó a duracion_ms - 2 s (contrato 5.3).
+    """
+    posicion_minima_ms = None
+    if not es_anfitrion(party, usuario_id):
+        exigir_conectado(party, usuario_id)
+        # inf without a duration: the element is not in this queue, so _terminar answers the
+        # current state before checking; if it ever is, a member must not end it unchecked.
+        posicion_minima_ms = math.inf if duracion_ms is None else duracion_ms - MARGEN_FIN_MS
+    return _terminar(_de_party(party['id']), usuario_id, elemento_id, clave, posicion_minima_ms)
 
 
 @transaction.atomic

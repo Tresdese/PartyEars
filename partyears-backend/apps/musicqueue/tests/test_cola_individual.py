@@ -4,7 +4,8 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from apps.musicqueue.models import Cola, ElementoCola, EventoSalida
-from .utilidades import CLAVE_PUBLICA, hacer_token
+from apps.parties.errores import ErrorApi
+from .utilidades import CLAVE_PUBLICA, hacer_token, simular_music
 
 URL = '/api/v1/queue/mi-cola'
 
@@ -16,6 +17,7 @@ class PruebasMiCola(TestCase):
         self.cliente = APIClient()
         self.usuario_id = uuid.uuid4()
         self.otro_id = uuid.uuid4()
+        self.music = simular_music(self)
 
     def cabeceras(self, usuario_id=None, clave=None):
         return {'HTTP_AUTHORIZATION': f'Bearer {hacer_token(usuario_id or self.usuario_id)}',
@@ -112,6 +114,11 @@ class AgregarAMiColaTests(PruebasMiCola):
         respuesta = self.cliente.post(f'{URL}/elementos', {'recurso_audio_id': 'x'},
                                       format='json', **self.cabeceras())
         self.verificar_error(respuesta, 400, 'DATOS_INVALIDOS')
+
+    def test_audio_no_disponible_no_se_agrega(self):
+        self.music.side_effect = ErrorApi(410, 'AUDIO_NO_DISPONIBLE', 'x')
+        self.verificar_error(self.agregar(), 410, 'AUDIO_NO_DISPONIBLE')
+        self.assertFalse(ElementoCola.objects.exists())
 
 
 class ReordenarYRetirarTests(PruebasMiCola):

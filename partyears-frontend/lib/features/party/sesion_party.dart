@@ -375,9 +375,17 @@ class SesionParty extends ChangeNotifier {
 
     Future<void> _alTerminar() async {
         final elementoId = _reproduccion.elementoId;
-        // Contract 5.3: for the MVP only the host reports the end of a song.
-        if (!esAnfitrion || elementoId == null) return;
-        await _intentar(() => colaService.terminada(_party.id, elementoId));
+        if (elementoId == null) return;
+        if (esAnfitrion) {
+            await _intentar(() => colaService.terminada(_party.id, elementoId));
+            return;
+        }
+        // Contract 5.3: every member reports the end so the party goes on without the host.
+        // A rejection (another member came first, or the server is not at the end yet) is
+        // nothing a listener can fix, so it shows no notice.
+        try {
+            await colaService.terminada(_party.id, elementoId);
+        } on ApiException catch (_) {}
     }
 
     /// Controles: iniciar, pausar, reanudar o saltar (contrato 5.3).

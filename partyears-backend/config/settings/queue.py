@@ -15,6 +15,7 @@ INSTALLED_APPS = INSTALLED_APPS + ['apps.musicqueue', 'apps.mensajeria']
 DATABASES = database('queue')
 
 PARTY_URL = os.environ.get('PARTY_URL', 'http://127.0.0.1:8003')
+MUSIC_URL = os.environ.get('MUSIC_URL', 'http://127.0.0.1:8002')
 
 SERVICIO = 'queue'
 OUTBOX_MODELO = 'musicqueue.EventoSalida'

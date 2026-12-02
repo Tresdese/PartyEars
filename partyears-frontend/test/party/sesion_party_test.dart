@@ -86,19 +86,33 @@ void main() {
         expect(colaService.terminadas, ['e9']);
     });
 
-    test('un oyente no avisa el fin de la canción', () async {
-        await sesion.cerrar();
-        ws = WsSimulado();
-        reproductor = ReproductorFalso();
-        const oyente = PartyActual(id: 'p1', nombre: 'Viernes', codigo: null, version: 1, anfitrionId: 'u1');
-        partyService = PartyServiceFalso(oyente);
-        sesion = crear(oyente, usuarioId: 'u2');
-        await sesion.iniciar();
-        await procesar();
-        reproductor.terminadoCtrl.add(null);
-        await procesar();
-        expect(colaService.terminadas, isEmpty);
-        expect(sesion.esAnfitrion, isFalse);
+    group('un oyente', () {
+        setUp(() async {
+            await sesion.cerrar();
+            ws = WsSimulado();
+            reproductor = ReproductorFalso();
+            const oyente = PartyActual(id: 'p1', nombre: 'Viernes', codigo: null, version: 1, anfitrionId: 'u1');
+            partyService = PartyServiceFalso(oyente);
+            sesion = crear(oyente, usuarioId: 'u2');
+            await sesion.iniciar();
+            // Same wait as the main setUp: the clock waits up to 2 s for a pong.
+            await Future<void>.delayed(const Duration(milliseconds: 2300));
+        });
+
+        test('también avisa el fin de la canción', () async {
+            reproductor.terminadoCtrl.add(null);
+            await procesar();
+            expect(colaService.terminadas, ['e9']);
+            expect(sesion.esAnfitrion, isFalse);
+        });
+
+        test('no muestra aviso si el servidor rechaza su fin', () async {
+            colaService.errorTerminada = const ApiException(codigo: 'CANCION_EN_CURSO', mensaje: 'x');
+            reproductor.terminadoCtrl.add(null);
+            await procesar();
+            expect(colaService.terminadas, ['e9']);
+            expect(sesion.aviso, isNull);
+        });
     });
 
     test('con permiso de modificar puede saltar aunque no sea anfitrión', () {
