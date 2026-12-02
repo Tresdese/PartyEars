@@ -133,7 +133,7 @@ class ColaServiceFalsa implements ColaService {
     Future<EstadoCola> consultar(String partyId) async => cola;
     @override
     Future<EstadoReproduccion> reproduccion(String partyId, String accion, {String? elementoId, int? posicionMs}) async {
-        acciones.add(accion);
+        acciones.add(posicionMs == null ? accion : '$accion $posicionMs');
         return EstadoReproduccion.detenida;
     }
     Object? errorTerminada;

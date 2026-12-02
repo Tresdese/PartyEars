@@ -425,6 +425,24 @@ class SesionParty extends ChangeNotifier {
         });
     }
 
+    /// Contrato 5.3 `buscar`, solo el anfitrión: todos saltan al recibir reproduccion.estado.
+    Future<void> buscar(Duration destino) async {
+        final elementoId = _reproduccion.elementoId;
+        if (elementoId == null || destino < Duration.zero) return;
+        await _intentar(() async {
+            final estado = await colaService.reproduccion(_party.id, 'buscar', elementoId: elementoId,
+                                                          posicionMs: destino.inMilliseconds);
+            await _aplicarReproduccion(estado);
+        });
+    }
+
+    /// Duración de la canción actual: la de music, o la del reproductor mientras llega.
+    Duration get duracionActual {
+        final recurso = _reproduccion.recursoAudioId;
+        final ms = recurso == null ? 0 : (_detalles[recurso]?.duracionMs ?? 0);
+        return ms > 0 ? Duration(milliseconds: ms) : reproductor.duracion;
+    }
+
     Future<void> reintentarAudio() async {
         _cambiar(() => errorAudio = null);
         await reproductor.reintentar();

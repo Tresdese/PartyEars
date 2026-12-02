@@ -137,6 +137,11 @@ void main() {
         expect(pedidos.where((r) => r == 'r-e9').length, 1);
     });
 
+    test('el anfitrión adelanta la canción para todos con buscar', () async {
+        await sesion.buscar(const Duration(seconds: 42));
+        expect(colaService.acciones, ['buscar 42000']);
+    });
+
     test('con permiso de modificar puede saltar aunque no sea anfitrión', () {
         const party = PartyActual(id: 'p1', nombre: 'x', codigo: null, version: 1, anfitrionId: 'u1', miembros: [
             MiembroParty(usuarioId: 'u2', puedeAportar: false, puedeModificarCola: true, conectado: true),
