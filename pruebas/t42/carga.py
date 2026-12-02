@@ -27,8 +27,11 @@ PAUSA_CONSULTAS_S = (3, 7)
 AGREGAR_CADA_S = 10
 META_RESPUESTA_MS = 2000
 META_PROPAGACION_MS = 1000
-AZAR = random.SystemRandom()  # Only spaces out requests; SystemRandom keeps S2245 quiet.
-DRENAJE_S = 5  # Wait for late events before counting the missing ones.
+# SystemRandom instead of random: SonarCloud flags random (S2245), though here it only spaces out
+# requests.
+AZAR = random.SystemRandom()
+# Waiting instead of counting right away: events still in flight would count as lost.
+DRENAJE_S = 5
 SALIDA = Path(__file__).parent / 'resultados'
 
 
@@ -41,7 +44,8 @@ class Medidas:
         self.respuestas = {}  # operation -> [ms]
         self.errores = {}  # operation -> [(status or exception, message)]
         self.envios = {}  # queue version -> ms when the host sent the change
-        self.propagaciones = {}  # (version, client) -> ms; a key stops duplicates counting twice
+        # Keyed by (version, client) instead of a list: a repeated event must not count twice.
+        self.propagaciones = {}
 
     def respuesta(self, operacion, ms):
         self.respuestas.setdefault(operacion, []).append(ms)
@@ -75,11 +79,13 @@ class Cliente:
                 try:
                     datos = json.loads(texto) if texto else None
                 except json.JSONDecodeError:
-                    # A proxy or Django error page under load is a failed request, not a crash.
+                    # Logged instead of raised: an error page from the proxy or Django under
+                    # load must not abort the run.
                     self.medidas.error(operacion, (respuesta.status, 'respuesta no JSON'))
                     return None, None
                 if respuesta.status not in esperado:
-                    self.medidas.error(operacion, (respuesta.status, datos.get('codigo') if isinstance(datos, dict) else None))
+                    codigo = datos.get('codigo') if isinstance(datos, dict) else None
+                    self.medidas.error(operacion, (respuesta.status, codigo))
                     return respuesta.status, datos
                 self.medidas.respuesta(operacion, ms)
                 return respuesta.status, datos
@@ -181,7 +187,7 @@ class Cliente:
                                          'queue.agregar_compartida', esperado=(201,),
                                          cuerpo={'recurso_audio_id': str(uuid.uuid4())})
             if estado != 201:
-                # A change that never happened must not count as an expected event.
+                # Dropped instead of kept: a change whose POST failed never produces an event.
                 del self.medidas.envios[version]
 
 
@@ -216,7 +222,7 @@ def informe(medidas, args, inicio, duracion_s):
     recibidas = list(medidas.propagaciones.values())
     esperadas = len(medidas.envios) * (args.clientes - 1)
     faltantes = max(0, esperadas - len(recibidas))
-    # A lost event is a failed delivery: it counts as infinitely late, never as left out.
+    # Infinitely late instead of left out: otherwise lost events could still pass the goal.
     p95_propagacion = percentil(recibidas + [float('inf')] * faltantes, 95)
     errores = sum(len(v) for v in medidas.errores.values())
 
@@ -228,7 +234,8 @@ def informe(medidas, args, inicio, duracion_s):
         f'- Respuesta REST, p95 de {len(todas)} peticiones: **{cifra(p95_respuesta)} ms** '
         f'(meta {META_RESPUESTA_MS} ms, RNF-02): {veredicto(p95_respuesta, META_RESPUESTA_MS)}.',
         f'- Propagación de `cola.actualizada`: llegaron {len(recibidas)} de {esperadas} entregas '
-        f'esperadas ({faltantes} perdidas, cuentan como fallo). p95: **{cifra(p95_propagacion)} ms** '
+        f'esperadas ({faltantes} perdidas, cuentan como fallo). '
+        f'p95: **{cifra(p95_propagacion)} ms** '
         f'(meta {META_PROPAGACION_MS} ms, RNF-02): '
         f'{veredicto(p95_propagacion, META_PROPAGACION_MS)}.',
         f'- Errores: {errores}.',
