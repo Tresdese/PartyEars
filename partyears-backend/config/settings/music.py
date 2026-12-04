@@ -2,7 +2,10 @@ from .base import *
 from .base import BASE_DIR, INSTALLED_APPS, database
 import os
 
-INSTALLED_APPS = INSTALLED_APPS + ['apps.music']
+INSTALLED_APPS = INSTALLED_APPS + ['apps.music', 'apps.interno']
+
+# Where servir_grpc listens for queue (apps/interno).
+GRPC_DIRECCION = os.environ.get('MUSIC_GRPC', '127.0.0.1:9002')
 
 DATABASES = database('music')
 

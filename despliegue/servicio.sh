@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Starts one piece of the backend for systemd (T-22): a web service or an event worker.
 # Usage: servicio.sh <auth|music|party|queue>[-<réplica 2..4>] | streaming | <party|queue|logs>-eventos
+#        | <party|music>-grpc
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/../partyears-backend"
 
@@ -11,6 +12,9 @@ case "$1" in
     party-eventos) export DJANGO_SETTINGS_MODULE=config.settings.party; exec $py manage.py publicar_eventos ;;
     queue-eventos) export DJANGO_SETTINGS_MODULE=config.settings.queue; exec $py manage.py publicar_eventos ;;
     logs-eventos) export DJANGO_SETTINGS_MODULE=config.settings.logs; exec $py manage.py consumir_eventos ;;
+    # One process each instead of replicas: a gRPC server already answers on several threads.
+    party-grpc) export DJANGO_SETTINGS_MODULE=config.settings.party; exec $py manage.py servir_grpc ;;
+    music-grpc) export DJANGO_SETTINGS_MODULE=config.settings.music; exec $py manage.py servir_grpc ;;
 esac
 
 # Replicas instead of one process: Django runs sync views on a single thread under ASGI, so

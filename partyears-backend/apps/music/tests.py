@@ -7,11 +7,14 @@ import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from django.core.management import call_command
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
 from apps.music.management.commands.cargar_catalogo import generar_carpeta_muestra
+from apps.interno.servidor import crear_servidor
 from apps.music.models import Artista, Cancion, RecursoAudio
+from apps.musicqueue.cliente_music import duracion_recurso, exigir_audio_disponible
+from apps.parties.errores import ErrorApi
 
 
 def _generar_par_claves():
@@ -138,3 +141,46 @@ class CatalogoMusicaTests(TestCase):
             self.assertEqual(resp_medio.status_code, 206)
             self.assertEqual(b''.join(resp_medio.streaming_content), completo[1000:])
             self.assertEqual(resp_medio['Content-Length'], str(len(completo) - 1000))
+
+
+# TransactionTestCase instead of TestCase: the gRPC server answers from its own threads, which
+# only see committed rows.
+@override_settings(JWT_CLAVE_PUBLICA=CLAVE_PUBLICA_TEST)
+class ConsultarRecursoPorGrpcTests(TransactionTestCase):
+
+    def setUp(self):
+        servidor, puerto = crear_servidor('music', '127.0.0.1:0')
+        servidor.start()
+        self.addCleanup(servidor.stop, None)
+        direccion = override_settings(MUSIC_GRPC=f'127.0.0.1:{puerto}')
+        direccion.enable()
+        self.addCleanup(direccion.disable)
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        origen = Path(tmp.name) / 'origen'
+        with override_settings(MEDIA_ROOT=Path(tmp.name) / 'media'):
+            generar_carpeta_muestra(origen)
+            call_command('cargar_catalogo', str(origen))
+        self.recurso = RecursoAudio.objects.first()
+        self.token = _hacer_token()
+
+    def test_duracion_y_disponibilidad_llegan_como_en_music(self):
+        exigir_audio_disponible(self.token, self.recurso.id)
+        self.assertEqual(duracion_recurso(self.token, self.recurso.id), self.recurso.duracion_ms)
+
+    def test_recurso_marcado_no_disponible(self):
+        RecursoAudio.objects.filter(id=self.recurso.id).update(disponible=False)
+        with self.assertRaises(ErrorApi) as capturado:
+            exigir_audio_disponible(self.token, self.recurso.id)
+        self.assertEqual(capturado.exception.codigo, 'AUDIO_NO_DISPONIBLE')
+
+    def test_recurso_que_no_existe(self):
+        with self.assertRaises(ErrorApi) as capturado:
+            exigir_audio_disponible(self.token, uuid.uuid4())
+        self.assertEqual(capturado.exception.estado, 410)
+
+    def test_sin_token_valido_no_responde_el_recurso(self):
+        with self.assertRaises(ErrorApi) as capturado:
+            duracion_recurso('x', self.recurso.id)
+        self.assertEqual(capturado.exception.codigo, 'SERVICIO_NO_DISPONIBLE')

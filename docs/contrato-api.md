@@ -433,7 +433,7 @@ Solo miembros. Agregar requiere ser anfitrión o tener `puede_aportar`; reordena
 
 `queue` conoce miembros, permisos y anfitrión por los eventos que publica `party` (RabbitMQ `party.eventos`); no llama a `party` en cada operación.
 
-`PENDIENTE (Darlington, después del MVP)`: `party` ya publica su outbox en `party.eventos` (`manage.py publicar_eventos`), pero `queue` todavía no tiene el consumidor ni la copia local de miembros y permisos. Mientras no exista, `queue` consulta 4.3 con el token del usuario en cada operación. Mientras tanto, si `party` no responde, la cola compartida responde `503 SERVICIO_NO_DISPONIBLE`, y los errores de 4.3 (`403 NO_ES_MIEMBRO`, `404 NO_ENCONTRADO`, `410 PARTY_FINALIZADA`) llegan tal cual al cliente.
+`PENDIENTE (Darlington, después del MVP)`: `party` ya publica su outbox en `party.eventos` (`manage.py publicar_eventos`), pero `queue` todavía no tiene el consumidor ni la copia local de miembros y permisos. Mientras no exista, `queue` consulta 4.3 con el token del usuario en cada operación, por gRPC (`Party.ConsultarParty`, ver 8). Mientras tanto, si `party` no responde, la cola compartida responde `503 SERVICIO_NO_DISPONIBLE`, y los errores de 4.3 (`403 NO_ES_MIEMBRO`, `404 NO_ENCONTRADO`, `410 PARTY_FINALIZADA`) llegan tal cual al cliente.
 
 La cola de una party se crea la primera vez que se consulta o se modifica.
 
@@ -447,7 +447,7 @@ Estado de la cola compartida.
 { "recurso_audio_id": "uuid" }
 ```
 
-`201` con el estado de la cola. Se agrega al final. No inicia la reproducción aunque la cola esté vacía. La misma canción puede estar varias veces. `queue` comprueba el recurso con `music` (3.2): si no existe o está marcado como no disponible, `410 AUDIO_NO_DISPONIBLE`; si `music` no responde, `503 SERVICIO_NO_DISPONIBLE`. Un reintento de un agregado ya confirmado no vuelve a consultar `music`. Errores: `403 SIN_PERMISO`, `410 AUDIO_NO_DISPONIBLE`, `410 PARTY_FINALIZADA`, `503 SERVICIO_NO_DISPONIBLE`.
+`201` con el estado de la cola. Se agrega al final. No inicia la reproducción aunque la cola esté vacía. La misma canción puede estar varias veces. `queue` comprueba el recurso con `music` (3.2, por gRPC: `Music.ConsultarRecurso`, ver 8): si no existe o está marcado como no disponible, `410 AUDIO_NO_DISPONIBLE`; si `music` no responde, `503 SERVICIO_NO_DISPONIBLE`. Un reintento de un agregado ya confirmado no vuelve a consultar `music`. Errores: `403 SIN_PERMISO`, `410 AUDIO_NO_DISPONIBLE`, `410 PARTY_FINALIZADA`, `503 SERVICIO_NO_DISPONIBLE`.
 
 #### `PATCH /api/v1/queue/parties/{party_id}/cola/elementos/{elemento_id}` (RF-12)
 
@@ -522,7 +522,7 @@ Errores: `409 CANCION_EN_CURSO` (todavía no llega al final), `409 PARTICIPANTE_
 
 ## 6. streaming (Darlington, RF-27 a RF-29)
 
-Solo miembros habilitados y conectados de la party (`streaming` lo pregunta a `party`). **No usan `Idempotency-Key`**: repetir una operación deja el mismo estado, y `streaming` no guarda recibos (especificación de BD, A.5).
+Solo miembros habilitados y conectados de la party (`streaming` lo pregunta a `party` por gRPC, ver 8). **No usan `Idempotency-Key`**: repetir una operación deja el mismo estado, y `streaming` no guarda recibos (especificación de BD, A.5).
 
 | Operación | Endpoint | Quién | Respuesta |
 |---|---|---|---|
@@ -700,6 +700,7 @@ En `voz.senal` el cliente manda `para`; el servidor agrega `de` y solo lo reenv�
 ## 8. Fuera de este contrato
 
 - Eventos entre servicios por RabbitMQ (`party.eventos`, `queue.eventos`): contrato interno del backend; ver `DECISIONES.md` en el servidor.
+- Consultas síncronas entre servicios por gRPC (`queue` y `streaming` a `party`, `queue` a `music`): la interfaz es `partyears-backend/apps/interno/partyears.proto`; puertos, autenticación y errores en `DECISIONES.md`. Devuelven los mismos datos y errores que 3.2 y 4.3, así que lo que ve el cliente no cambia.
 - `logs` (RF-34): sin API para el cliente.
 - Archivo técnico del chat (RF-33): proceso interno de `party`.
 
