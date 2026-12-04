@@ -3,7 +3,11 @@ from .base import BASE_DIR, INSTALLED_APPS, database
 from datetime import timedelta
 import os
 
-INSTALLED_APPS = ['daphne'] + INSTALLED_APPS + ['channels', 'apps.parties', 'apps.mensajeria']
+INSTALLED_APPS = ['daphne'] + INSTALLED_APPS + ['channels', 'apps.parties', 'apps.mensajeria',
+                                                'apps.interno']
+
+# Where servir_grpc listens for queue and streaming (apps/interno).
+GRPC_DIRECCION = os.environ.get('PARTY_GRPC', '127.0.0.1:9003')
 
 ASGI_APPLICATION = 'config.asgi.application'
 

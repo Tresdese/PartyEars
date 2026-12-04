@@ -10,6 +10,7 @@ cliente ──HTTPS/WSS :8443──> Caddy ──HTTP 127.0.0.1──> auth :800
                                                        queue :8004 :8014 :8024 :8034
                                                        streaming :8005 (REST y WebSocket de voz)
                              workers: party-eventos, queue-eventos, logs-eventos (RabbitMQ)
+                             gRPC entre servicios: party :9003 y music :9002 (queue y streaming les preguntan)
 ```
 
 Cada servicio HTTP corre en 4 réplicas y Caddy manda cada petición a la menos ocupada. Un
@@ -17,7 +18,9 @@ solo proceso de Daphne atiende una petición a la vez, porque Django corre las v
 un único hilo bajo ASGI, y eso hacía que no se cumpliera RNF-01 con 20 clientes. Las réplicas no
 comparten memoria: la concurrencia se resuelve con bloqueos en PostgreSQL y los eventos van por
 Redis. El WebSocket de party queda en una sola réplica (`:8003`), que guarda en memoria los sockets
-abiertos de cada usuario. `queue` llega a party por `http://127.0.0.1:8010`, que también reparte.
+abiertos de cada usuario. `queue` y `streaming` consultan a party y a music por gRPC
+(`party-grpc` en `127.0.0.1:9003`, `music-grpc` en `127.0.0.1:9002`): un proceso cada uno, que
+atiende varias consultas a la vez con hilos.
 `streaming` corre en un solo proceso por la misma razón: guarda en memoria los sockets de voz.
 
 Los servicios escuchan solo en `127.0.0.1`: desde otra máquina no se llega a ellos sin pasar
@@ -49,8 +52,9 @@ sudo ufw allow from <red-local> to any port 8443 proto tcp
 
 El `.env` ya existente no se sobrescribe. Para regenerarlo: `./despliegue/generar-env.sh`.
 Un `.env` anterior a la `SECRET_KEY` hace que los servicios no arranquen
-(`Falta la variable SECRET_KEY`), y uno con `PARTY_URL=http://127.0.0.1:8003` no reparte las
-consultas de queue a party: regenéralo con ese mismo comando.
+(`Falta la variable SECRET_KEY`), y uno con `PARTY_URL` en vez de `PARTY_GRPC` y `MUSIC_GRPC`
+hace que queue no llegue a party ni a music por gRPC: regenéralo con ese mismo comando, o
+cambia esas líneas a mano.
 
 ## Operar
 
