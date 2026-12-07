@@ -160,6 +160,23 @@ void main() {
             expect(rapido.correcciones, 3);
         });
 
+        test('si la tercera corrección alcanza a la party, vuelve a corregir después', () async {
+            final rapido = Sincronizador(reproductor: reproductor, reloj: RelojServidor(), abrirAudio: (_, _) async {},
+                                         periodo: const Duration(hours: 1), pausaTrasCorregir: Duration.zero);
+            addTearDown(rapido.cerrar);
+            final referencia = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
+            await rapido.aplicar(estado('reproduciendo', referencia: referencia));
+            for (var i = 0; i < 3; i++) {
+                reproductor.posicionActual = const Duration(seconds: 1);
+                await rapido.revisar();
+            }
+            reproductor.posicionActual = DateTime.now().toUtc().difference(referencia);
+            await rapido.revisar();
+            reproductor.posicionActual = const Duration(seconds: 1);
+            await rapido.revisar();
+            expect(rapido.correcciones, 4);
+        });
+
         test('no salta si está dentro del límite', () async {
             final referencia = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
             await sincronizador.aplicar(estado('reproduciendo', referencia: referencia));

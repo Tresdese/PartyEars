@@ -159,7 +159,6 @@ class Sincronizador {
         // Waiting after a seek instead of checking on the next tick: the player still reports
         // the old position while it loads, and checking right away seeked forever (T-31).
         final ahora = DateTime.now();
-        if (_seguidas >= _maximoSeguidas) return;
         // Seeking while the player waits for the network restarts the download: on a slow link
         // (the review over VPN) the song advanced but never sounded. The wait counts from the end.
         if (reproductor.cargando) {
@@ -174,6 +173,9 @@ class Sincronizador {
             _seguidas = 0;
             return;
         }
+        // Checked after the limit instead of before: if the last correction did land, the
+        // counter resets above and a later drift is corrected again.
+        if (_seguidas >= _maximoSeguidas) return;
         // Still off right after a correction: that error is what the seek costs on this device.
         if (_corregidoEn != null) {
             final nuevo = _adelanto - desfase;
@@ -181,7 +183,7 @@ class Sincronizador {
         }
         correcciones++;
         if (++_seguidas == _maximoSeguidas) {
-            debugPrint('sync: $_maximoSeguidas correcciones sin alcanzar la party, se deja sonar');
+            debugPrint('sync: última corrección; si no alcanza a la party, se deja sonar');
         }
         debugPrint('sync: desfase ${desfase.inMilliseconds} ms, corrección $correcciones, '
                    'adelanto ${_adelanto.inMilliseconds} ms');
