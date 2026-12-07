@@ -417,6 +417,7 @@ class SesionParty extends ChangeNotifier {
     Future<void> _pedirInstantaneas() async {
         await _pedirParty();
         // Not awaited: the chat must not delay the music; messages missed while offline arrive here.
+        // shortcut: only the newest 50, so a gap of more than 50 stays unfilled; page forward from the last id if that matters.
         unawaited(_pedirMensajes());
         try {
             final cola = await colaService.consultar(_party.id);
