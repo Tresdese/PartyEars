@@ -117,6 +117,7 @@ class SesionParty extends ChangeNotifier {
     final mensajes = <MensajeChat>[];
     bool hayMasMensajes = false;
     bool _cargandoMensajes = false;
+    bool _historialCargado = false;
 
     /// Mensajes de otros que llegaron con el chat cerrado, para el aviso en la pantalla.
     int noLeidos = 0;
@@ -160,11 +161,13 @@ class SesionParty extends ChangeNotifier {
             final pagina = await partyService.mensajes(_party.id, antesDe: antesDe);
             _cambiar(() {
                 final conocidos = {for (final m in mensajes) m.id};
+                // Only the oldest page says whether there is more before it; a live message
+                // arriving before the first page must not hide that answer.
+                if (antesDe != null || !_historialCargado) hayMasMensajes = pagina.hayMas;
+                _historialCargado = true;
                 mensajes
                     ..addAll(pagina.mensajes.where((m) => !conocidos.contains(m.id)))
                     ..sort((a, b) => a.id.compareTo(b.id));
-                // Only the oldest page says whether there is more before it.
-                if (antesDe != null || conocidos.isEmpty) hayMasMensajes = pagina.hayMas;
             });
         } on ApiException {
             // The chat stays as it was; the next reconnection asks again.

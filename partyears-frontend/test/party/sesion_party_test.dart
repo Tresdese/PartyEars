@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:partyears_frontend/core/network/api_exception.dart';
 import 'package:partyears_frontend/core/network/simulado.dart';
@@ -169,6 +171,22 @@ void main() {
             await procesar();
             expect(partyService.enviados, ['hola']);
             expect(sesion.mensajes.length, 1);
+        });
+
+        test('un mensaje en vivo antes del historial no oculta los anteriores', () async {
+            final otra = PartyServiceFalso(partyDePrueba)..hayMasMensajes = true;
+            final ws2 = WsSimulado();
+            final s2 = SesionParty(party: partyDePrueba, partyService: otra, colaService: colaService, ws: ws2,
+                                   reproductor: ReproductorFalso(), abrirAudio: (_, _) async {});
+            addTearDown(s2.cerrar);
+            otra.retrasoMensajes = Completer<void>();
+            await s2.iniciar();
+            await procesar();
+            ws2.emitir('chat.mensaje', datos: mensajeJson(60, 'u2'));
+            await procesar();
+            otra.retrasoMensajes!.complete();
+            await procesar();
+            expect(s2.hayMasMensajes, isTrue);
         });
 
         test('rechaza mensajes de más de 4096 bytes sin mandarlos', () async {

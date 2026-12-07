@@ -113,9 +113,14 @@ class PartyServiceFalso implements PartyService {
     final enviados = <String>[];
     Object? errorChat;
 
+    bool hayMasMensajes = false;
+    Completer<void>? retrasoMensajes;
+
     @override
-    Future<({List<MensajeChat> mensajes, bool hayMas})> mensajes(String partyId, {int? antesDe}) async =>
-        (mensajes: mensajesServidor.reversed.where((m) => antesDe == null || m.id < antesDe).toList(), hayMas: false);
+    Future<({List<MensajeChat> mensajes, bool hayMas})> mensajes(String partyId, {int? antesDe}) async {
+        await retrasoMensajes?.future;
+        return (mensajes: mensajesServidor.reversed.where((m) => antesDe == null || m.id < antesDe).toList(), hayMas: hayMasMensajes);
+    }
 
     @override
     Future<MensajeChat> enviarMensaje(String partyId, String contenido) async {
