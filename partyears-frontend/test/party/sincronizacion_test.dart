@@ -138,6 +138,28 @@ void main() {
             expect(conRetraso.correcciones, 0);
         });
 
+        test('no salta mientras el audio carga', () async {
+            final referencia = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
+            await sincronizador.aplicar(estado('reproduciendo', referencia: referencia));
+            reproductor.posicionActual = const Duration(seconds: 1);
+            reproductor.cargandoAhora = true;
+            await sincronizador.revisar();
+            expect(sincronizador.correcciones, 0);
+        });
+
+        test('tras tres correcciones fallidas deja sonar la canción', () async {
+            final rapido = Sincronizador(reproductor: reproductor, reloj: RelojServidor(), abrirAudio: (_, _) async {},
+                                         periodo: const Duration(hours: 1), pausaTrasCorregir: Duration.zero);
+            addTearDown(rapido.cerrar);
+            final referencia = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
+            await rapido.aplicar(estado('reproduciendo', referencia: referencia));
+            for (var i = 0; i < 5; i++) {
+                reproductor.posicionActual = const Duration(seconds: 1);
+                await rapido.revisar();
+            }
+            expect(rapido.correcciones, 3);
+        });
+
         test('no salta si está dentro del límite', () async {
             final referencia = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
             await sincronizador.aplicar(estado('reproduciendo', referencia: referencia));

@@ -17,6 +17,9 @@ abstract class Reproductor {
     Duration get posicion;
     Duration get duracion;
 
+    /// Esperando datos de la red: la posición no avanza aunque esté reproduciendo.
+    bool get cargando;
+
     Future<void> abrir(Uri url, {Map<String, String> cabeceras = const {}, Duration desde = Duration.zero});
     Future<void> reproducir();
     Future<void> pausar();
@@ -69,6 +72,8 @@ class ReproductorMediaKit implements Reproductor {
     Duration get posicion => _player.state.position;
     @override
     Duration get duracion => _player.state.duration;
+    @override
+    bool get cargando => _player.state.buffering;
 
     @override
     Future<void> abrir(Uri url, {Map<String, String> cabeceras = const {}, Duration desde = Duration.zero}) async {
