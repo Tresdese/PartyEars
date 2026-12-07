@@ -70,7 +70,7 @@ En la prueba, el profesor elige la PC de uno del equipo para correr el backend y
    ```powershell
    .\partyearsBackend.ps1 todos   # una ventana por servicio; ciérralas para detener
    ```
-   Arranca auth, music, party y queue, más los procesos de eventos cuyas URL estén en `.env`. Antes, corre `cerrar_desconectados`: quien seguía dentro de una party cuando se apagó el backend anterior se marca como desconectado, y si de verdad está ahí, la app lo vuelve a meter sola. **No uses `todos` si otro compañero tiene su propio `party` corriendo contra la misma base al mismo tiempo**, porque sacaría a su gente. Para eso levanta los servicios uno por uno (sección 2).
+   Arranca auth, music, party y queue, los servidores gRPC de party y music, más los procesos de eventos cuyas URL estén en `.env`. Antes, corre `cerrar_desconectados`: quien seguía dentro de una party cuando se apagó el backend anterior se marca como desconectado, y si de verdad está ahí, la app lo vuelve a meter sola. **No uses `todos` si otro compañero tiene su propio `party` corriendo contra la misma base al mismo tiempo**, porque sacaría a su gente. Para eso levanta los servicios uno por uno (sección 2).
 6. **Comprueba desde otra PC de la VPN:** `curl http://<tu IP>:8002/api/v1/music/canciones` debe responder `401` (llega y pide sesión).
 7. **En la app,** cada persona toca **Servidor → Cambiar** en la pantalla de inicio de sesión y escribe tu IP. Las cuentas y las parties están en la base compartida, así que sirven las mismas en cualquier máquina; solo hay que volver a iniciar sesión.
 
@@ -125,6 +125,13 @@ python manage.py runserver 8001
 ```
 
 El panel administrativo solo existe en el servicio auth: `http://127.0.0.1:8001/admin/`.
+
+Si levantas queue o streaming uno por uno, levanta también el servidor gRPC de party (y de music para queue): queue y streaming les preguntan por gRPC (contrato, sección 8) y sin ellos contestan 503.
+
+```bash
+DJANGO_SETTINGS_MODULE=config.settings.party python manage.py servir_grpc   # 127.0.0.1:9003
+DJANGO_SETTINGS_MODULE=config.settings.music python manage.py servir_grpc   # 127.0.0.1:9002
+```
 
 ## 6.1 Eventos entre servicios y registro técnico (RabbitMQ, T-21)
 

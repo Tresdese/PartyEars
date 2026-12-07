@@ -1,11 +1,6 @@
-// End-to-end run of T-55 against the real party and queue services (see README):
+// End-to-end run of T-55 against the real party, queue and music services (see README):
 // flutter test integration_test/party_e2e_test.dart -d linux \
 //   --dart-define=TOKEN_ANFITRION=... --dart-define=TOKEN_MIEMBRO=...
-import 'dart:convert';
-import 'dart:io';
-import 'dart:math';
-import 'dart:typed_data';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:media_kit/media_kit.dart';
@@ -37,45 +32,17 @@ class _Tokens implements TokenStore {
     Future<void> borrar() async {}
 }
 
-/// Stands in for music: every resource is an available 60 s tone, served with ranges.
-Future<HttpServer> _musicFalso() async {
-    const muestras = 44100, segundos = 60;
-    final datos = ByteData(44 + segundos * muestras * 2);
-    void texto(int o, String t) => t.codeUnits.asMap().forEach((i, c) => datos.setUint8(o + i, c));
-    texto(0, 'RIFF'); datos.setUint32(4, datos.lengthInBytes - 8, Endian.little); texto(8, 'WAVEfmt ');
-    datos.setUint32(16, 16, Endian.little); datos.setUint16(20, 1, Endian.little); datos.setUint16(22, 1, Endian.little);
-    datos.setUint32(24, muestras, Endian.little); datos.setUint32(28, muestras * 2, Endian.little);
-    datos.setUint16(32, 2, Endian.little); datos.setUint16(34, 16, Endian.little); texto(36, 'data');
-    datos.setUint32(40, segundos * muestras * 2, Endian.little);
-    for (var i = 0; i < segundos * muestras; i++) {
-        datos.setInt16(44 + i * 2, (sin(2 * pi * 440 * i / muestras) * 8000).toInt(), Endian.little);
-    }
-    final wav = datos.buffer.asUint8List();
-    final servidor = await HttpServer.bind(InternetAddress.loopbackIPv4, 8002);
-    servidor.listen((p) async {
-        final r = p.response;
-        if (!(p.headers.value('authorization') ?? '').startsWith('Bearer ')) {
-            r.statusCode = 401;
-        } else if (!p.uri.path.endsWith('/audio')) {
-            // Contract 3.2: queue checks the audio before adding it and reads its length.
-            r.headers.contentType = ContentType.json;
-            r.write(jsonEncode({'recurso_audio_id': p.uri.pathSegments.last, 'tipo': 'original', 'disponible': true, 'duracion_ms': segundos * 1000}));
-        } else {
-            final m = RegExp(r'bytes=(\d+)-(\d*)').firstMatch(p.headers.value('range') ?? '');
-            final inicio = m == null ? 0 : int.parse(m.group(1)!);
-            final fin = (m == null || m.group(2)!.isEmpty) ? wav.length - 1 : int.parse(m.group(2)!);
-            r.headers.set('Accept-Ranges', 'bytes');
-            r.headers.contentType = ContentType('audio', 'wav');
-            if (m != null) {
-                r.statusCode = 206;
-                r.headers.set('Content-Range', 'bytes $inicio-$fin/${wav.length}');
-            }
-            r.contentLength = fin - inicio + 1;
-            r.add(wav.sublist(inicio, fin + 1));
-        }
-        await r.close();
-    });
-    return servidor;
+/// Four available resources from the real catalog: queue checks them with music by gRPC, so
+/// made-up ids would be rejected with 410.
+Future<List<String>> _recursos(ApiClient api) async {
+    final pagina = await api.get(Servicio.music, '/canciones') as Map<String, dynamic>;
+    final ids = [
+        for (final c in pagina['resultados'] as List)
+            for (final v in (c as Map)['variantes'] as List)
+                if ((v as Map)['disponible'] == true) v['recurso_audio_id'] as String,
+    ];
+    if (ids.length < 4) throw StateError('music necesita al menos 4 recursos disponibles');
+    return ids;
 }
 
 SesionParty _sesion(ApiClient api, String token, PartyActual party) {
@@ -106,14 +73,14 @@ void main() {
     MediaKit.ensureInitialized();
 
     testWidgets('dos clientes suenan sincronizados, incluido el que llega tarde', (_) async {
-        final music = await _musicFalso();
         final apiAnfitrion = HttpApiClient(config: _config, tokens: _Tokens(_tokenAnfitrion));
         final apiMiembro = HttpApiClient(config: _config, tokens: _Tokens(_tokenMiembro));
 
+        final recursos = await _recursos(apiAnfitrion);
         final party = await PartyService(apiAnfitrion).crear('E2E T-55');
         for (var i = 0; i < 2; i++) {
             await apiAnfitrion.post(Servicio.queue, '/parties/${party.id}/cola/elementos',
-                                    cuerpo: {'recurso_audio_id': '00000000-0000-4000-8000-00000000000$i'}, idempotente: true);
+                                    cuerpo: {'recurso_audio_id': recursos[i]}, idempotente: true);
         }
 
         final anfitrion = _sesion(apiAnfitrion, _tokenAnfitrion, party);
@@ -157,19 +124,19 @@ void main() {
 
         // T-56: the host grants "add songs", the member adds one and the host sees it live.
         final yo = miembro.party.miembro(miembro.usuarioId)!;
-        expect(await miembro.agregar('00000000-0000-4000-8000-000000000009'),
+        expect(await miembro.agregar(recursos[2]),
                'Ya no tienes permiso para agregar canciones a esta party');
         expect(await anfitrion.cambiarPermisos(yo, puedeAportar: true, puedeModificarCola: false),
                'Permisos otorgados correctamente');
         await _esperarHasta(() => miembro.puedeAportar);
-        expect(await miembro.agregar('00000000-0000-4000-8000-000000000009'), 'Canción agregada a la cola');
-        await _esperarHasta(() => anfitrion.cola.pendientes.any((e) => e.recursoAudioId.endsWith('9')));
+        expect(await miembro.agregar(recursos[2]), 'Canción agregada a la cola');
+        await _esperarHasta(() => anfitrion.cola.pendientes.any((e) => e.recursoAudioId == recursos[2]));
 
         final conPermiso = miembro.party.miembro(miembro.usuarioId)!;
         expect(await anfitrion.cambiarPermisos(conPermiso, puedeAportar: false, puedeModificarCola: false),
                'Permisos retirados correctamente');
         await _esperarHasta(() => !miembro.puedeAportar);
-        expect(await miembro.agregar('00000000-0000-4000-8000-000000000008'),
+        expect(await miembro.agregar(recursos[3]),
                'Ya no tienes permiso para agregar canciones a esta party');
 
         // T-37: the member leaves, the host sees it live, then the host ends the party.
@@ -181,7 +148,6 @@ void main() {
         // Having really left, the member can create another party (no YA_EN_OTRA_PARTY).
         final otra = await PartyService(apiMiembro).crear('E2E T-55');
         await PartyService(apiMiembro).finalizar(otra.id);
-        await music.close(force: true);
         // ignore: avoid_print
         print('PARTY_ID ${party.id}');
     }, skip: _tokenAnfitrion.isEmpty);

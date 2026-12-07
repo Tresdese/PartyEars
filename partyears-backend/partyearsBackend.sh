@@ -43,6 +43,12 @@ for servicio in auth music party queue; do
         venv/bin/python manage.py runserver --noreload "0.0.0.0:${PUERTOS[$servicio]}"
 done
 
+# queue asks party and music by gRPC (contract section 8): without these it answers 503.
+for servicio in party music; do
+    con_etiqueta "$servicio-grpc" env DJANGO_SETTINGS_MODULE="config.settings.$servicio" \
+        venv/bin/python manage.py servir_grpc
+done
+
 # Event workers only when their RabbitMQ URL is in .env: without them the party still works,
 # the events wait in the outbox (README section 6.1).
 tiene() { grep -qE "^$1=.+" .env 2>/dev/null; }
