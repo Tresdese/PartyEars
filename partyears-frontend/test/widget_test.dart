@@ -69,6 +69,14 @@ class _PartyFalso implements PartyService {
 
     @override
     Future<void> cambiarEstadoMiembro(String partyId, String usuarioId, String accion, {required int versionEsperada}) async {}
+
+    @override
+    Future<({List<MensajeChat> mensajes, bool hayMas})> mensajes(String partyId, {int? antesDe}) async =>
+        (mensajes: <MensajeChat>[], hayMas: false);
+
+    @override
+    Future<MensajeChat> enviarMensaje(String partyId, String contenido) async =>
+        MensajeChat(id: 1, autorId: 'u1', contenido: contenido, creadoEn: DateTime(2026));
 }
 
 void main() {

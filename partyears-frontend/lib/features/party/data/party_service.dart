@@ -121,6 +121,24 @@ class PartyService {
                         cuerpo: {'version_esperada': versionEsperada}, idempotente: true);
     }
 
+    /// Contrato 4.6: del más nuevo al más viejo; [antesDe] pide la página anterior.
+    Future<({List<MensajeChat> mensajes, bool hayMas})> mensajes(String partyId, {int? antesDe}) async {
+        final respuesta = _comoMapa(await _api.get(Servicio.party, '/parties/$partyId/mensajes',
+                                                   query: {'limite': '50', if (antesDe != null) 'antes_de': '$antesDe'}));
+        return (
+            mensajes: [
+                for (final m in respuesta['resultados'] as List<dynamic>) MensajeChat.desdeJson(Map<String, dynamic>.from(m as Map)),
+            ],
+            hayMas: respuesta['hay_mas'] as bool? ?? false,
+        );
+    }
+
+    /// Contrato 4.6: los demás lo reciben como chat.mensaje.
+    Future<MensajeChat> enviarMensaje(String partyId, String contenido) async {
+        return MensajeChat.desdeJson(_comoMapa(await _api.post(Servicio.party, '/parties/$partyId/mensajes',
+                                                               cuerpo: {'contenido': contenido})));
+    }
+
     static Map<String, dynamic> _comoMapa(Object? respuesta) {
         if (respuesta is! Map<String, dynamic>) {
             throw const ApiException(

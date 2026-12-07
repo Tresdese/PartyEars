@@ -150,6 +150,38 @@ void main() {
         expect((otra.esAnfitrion, otra.puedeSaltar), (false, true));
     });
 
+    group('chat (RF-26)', () {
+        Map<String, dynamic> mensajeJson(int id, String autor) =>
+            {'id': id, 'autor_id': autor, 'nombre_usuario': autor, 'contenido': 'hola $id', 'creado_en': '2026-12-07T10:00:00Z'};
+
+        test('un mensaje de otro con el chat cerrado cuenta como no leído', () async {
+            ws.emitir('chat.mensaje', datos: mensajeJson(1, 'u2'));
+            await procesar();
+            expect(sesion.mensajes.map((m) => m.contenido), ['hola 1']);
+            expect(sesion.noLeidos, 1);
+            sesion.chatAbierto = true;
+            expect(sesion.noLeidos, 0);
+        });
+
+        test('el propio mensaje no se duplica al llegar por el POST y por el WebSocket', () async {
+            expect(await sesion.enviarMensaje('  hola  '), isNull);
+            ws.emitir('chat.mensaje', datos: {...mensajeJson(101, 'yo'), 'contenido': 'hola'});
+            await procesar();
+            expect(partyService.enviados, ['hola']);
+            expect(sesion.mensajes.length, 1);
+        });
+
+        test('rechaza mensajes de más de 4096 bytes sin mandarlos', () async {
+            expect(await sesion.enviarMensaje('ñ' * 2049), 'El mensaje es demasiado largo');
+            expect(partyService.enviados, isEmpty);
+        });
+
+        test('si la party terminó lo dice en vez de un error genérico', () async {
+            partyService.errorChat = const ApiException(codigo: 'PARTY_FINALIZADA', mensaje: 'x');
+            expect(await sesion.enviarMensaje('hola'), 'Ya no puedes enviar mensajes en esta party');
+        });
+    });
+
     test('party finalizada cierra la sesión y el audio', () async {
         ws.emitir('party.finalizada', datos: {'motivo': 'anfitrion'});
         await procesar();

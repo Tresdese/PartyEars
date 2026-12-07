@@ -66,3 +66,22 @@ class PartyActual {
         return null;
     }
 }
+
+/// Mensaje del chat de la party (contrato 4.6).
+class MensajeChat {
+    const MensajeChat({required this.id, required this.autorId, required this.contenido, required this.creadoEn, this.nombreUsuario});
+
+    factory MensajeChat.desdeJson(Map<String, dynamic> json) => MensajeChat(
+        id: (json['id'] as num).toInt(),
+        autorId: json['autor_id'] as String,
+        nombreUsuario: json['nombre_usuario'] as String?,
+        contenido: json['contenido'] as String,
+        creadoEn: DateTime.parse(json['creado_en'] as String).toLocal(),
+    );
+
+    final int id;
+    final String autorId;
+    final String? nombreUsuario;
+    final String contenido;
+    final DateTime creadoEn;
+}
