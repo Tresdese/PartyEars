@@ -1,3 +1,4 @@
+import struct
 import tempfile
 import time
 import uuid
@@ -7,12 +8,13 @@ import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from django.core.management import call_command
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
 from apps.music.management.commands.cargar_catalogo import generar_carpeta_muestra
 from apps.interno.servidor import crear_servidor
 from apps.music.models import Artista, Cancion, RecursoAudio
+from apps.music.servicios import _duracion_ogg_ms
 from apps.musicqueue.cliente_music import duracion_recurso, exigir_audio_disponible
 from apps.parties.errores import ErrorApi
 
@@ -39,6 +41,15 @@ def _hacer_token():
         'exp': ahora + 300,
     }
     return jwt.encode(payload, CLAVE_PRIVADA_TEST, algorithm='RS256')
+
+
+class DuracionOggTests(SimpleTestCase):
+
+    def test_opus_cuenta_a_48_khz_sin_el_pre_skip(self):
+        # OpusHead: version, channels, pre-skip 312, input rate 44.1 kHz (ignored for granules).
+        cabecera = b'OggS' + bytes(24) + b'OpusHead' + struct.pack('<BBHI', 1, 2, 312, 44100)
+        ultima_pagina = b'OggS' + bytes(2) + struct.pack('<Q', 48000 * 3 + 312) + bytes(12)
+        self.assertEqual(_duracion_ogg_ms(cabecera + bytes(100) + ultima_pagina), 3000)
 
 
 @override_settings(JWT_CLAVE_PUBLICA=CLAVE_PUBLICA_TEST)

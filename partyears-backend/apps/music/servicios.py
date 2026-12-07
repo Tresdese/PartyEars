@@ -155,13 +155,20 @@ def _duracion_flac_ms(datos: bytes) -> int:
 
 def _duracion_ogg_ms(datos: bytes) -> int:
     sample_rate = 0
+    pre_skip = 0
     idx_vorbis = datos.find(b'\x01vorbis')
+    idx_opus = datos.find(b'OpusHead')
     if idx_vorbis != -1 and idx_vorbis + 16 <= len(datos):
         sample_rate = struct.unpack('<I', datos[idx_vorbis + 12 : idx_vorbis + 16])[0]
+    elif idx_opus != -1 and idx_opus + 12 <= len(datos):
+        # Opus always counts granules at 48 kHz, whatever the input rate, and they include the
+        # pre-skip samples the decoder drops (RFC 7845, section 4).
+        sample_rate = 48000
+        pre_skip = struct.unpack('<H', datos[idx_opus + 10 : idx_opus + 12])[0]
 
     ultimo_oggs = datos.rfind(b'OggS')
     if sample_rate > 0 and ultimo_oggs != -1 and ultimo_oggs + 14 <= len(datos):
-        granule = struct.unpack('<Q', datos[ultimo_oggs + 6 : ultimo_oggs + 14])[0]
+        granule = struct.unpack('<Q', datos[ultimo_oggs + 6 : ultimo_oggs + 14])[0] - pre_skip
         if granule > 0:
             return max(1, int(round((granule / sample_rate) * 1000)))
     return 180000
