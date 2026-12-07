@@ -12,4 +12,4 @@ ASGI_APPLICATION = 'config.asgi.application'
 
 DATABASES = database('streaming')
 
-PARTY_URL = os.environ.get('PARTY_URL', 'http://127.0.0.1:8003')
+PARTY_GRPC = os.environ.get('PARTY_GRPC', '127.0.0.1:9003')

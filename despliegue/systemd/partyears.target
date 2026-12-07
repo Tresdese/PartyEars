@@ -6,6 +6,7 @@ Wants=partyears@auth-2.service partyears@music-2.service partyears@party-2.servi
 Wants=partyears@auth-3.service partyears@music-3.service partyears@party-3.service partyears@queue-3.service
 Wants=partyears@auth-4.service partyears@music-4.service partyears@party-4.service partyears@queue-4.service
 Wants=partyears@party-eventos.service partyears@queue-eventos.service partyears@logs-eventos.service
+Wants=partyears@party-grpc.service partyears@music-grpc.service
 Wants=partyears-proxy.service
 
 [Install]

@@ -32,18 +32,23 @@ class JWTAuthentication(BaseAuthentication):
         if len(partes) != 2 or partes[0].lower() != 'bearer':
             raise AuthenticationFailed()
 
-        try:
-            contenido = jwt.decode(
-                partes[1],
-                settings.JWT_CLAVE_PUBLICA,
-                algorithms=['RS256'],
-                options={'require': ['exp', 'sub']},
-            )
-            usuario_id = uuid.UUID(str(contenido['sub']))
-        except (jwt.PyJWTError, ValueError):
-            raise AuthenticationFailed()
+        return usuario_del_token(partes[1]), partes[1]
 
-        if esta_revocada(contenido.get('sid')):
-            raise AuthenticationFailed()
 
-        return UsuarioToken(usuario_id, contenido.get('nombre_usuario'), contenido.get('sid')), partes[1]
+def usuario_del_token(token):
+    """Usuario dentro de un token de acceso de auth; AuthenticationFailed si no vale."""
+    try:
+        contenido = jwt.decode(
+            token,
+            settings.JWT_CLAVE_PUBLICA,
+            algorithms=['RS256'],
+            options={'require': ['exp', 'sub']},
+        )
+        usuario_id = uuid.UUID(str(contenido['sub']))
+    except (jwt.PyJWTError, ValueError):
+        raise AuthenticationFailed()
+
+    if esta_revocada(contenido.get('sid')):
+        raise AuthenticationFailed()
+
+    return UsuarioToken(usuario_id, contenido.get('nombre_usuario'), contenido.get('sid'))

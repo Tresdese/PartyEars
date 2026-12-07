@@ -42,6 +42,9 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 foreach ($s in 'auth', 'music', 'party', 'queue') {
     Abrir $s $s "runserver --noreload 0.0.0.0:$($puertos[$s])"
 }
+# queue asks party and music by gRPC (contract section 8): without these it answers 503.
+Abrir 'party-grpc' 'party' 'servir_grpc'
+Abrir 'music-grpc' 'music' 'servir_grpc'
 
 # Event workers only when their RabbitMQ URL is in .env: without them the party still works,
 # the events wait in the outbox (README section 6.1).

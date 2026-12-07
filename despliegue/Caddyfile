@@ -48,13 +48,3 @@ https://192.168.1.75:8443, https://localhost:8443 {
 		respond "No existe esta ruta" 404
 	}
 }
-
-# queue asks party for members and permissions on every shared-queue operation: through here
-# instead of straight to 8003, so those calls are spread over the party replicas too.
-http://127.0.0.1:8010 {
-	# The address only picks the site; without bind Caddy listens on every interface (RNF-05).
-	bind 127.0.0.1
-	reverse_proxy 127.0.0.1:8003 127.0.0.1:8013 127.0.0.1:8023 127.0.0.1:8033 {
-		lb_policy least_conn
-	}
-}

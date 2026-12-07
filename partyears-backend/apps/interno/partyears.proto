@@ -1,0 +1,53 @@
+// Llamadas entre servicios (las de los clientes siguen en REST y WebSocket).
+// Tras cambiarlo, desde partyears-backend:
+//   venv/bin/python -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. apps/interno/partyears.proto
+syntax = "proto3";
+
+package partyears.interno;
+
+// El token del usuario va en los metadatos "authorization" ("Bearer <token>"), como en REST.
+
+service Party {
+    // Contrato 4.3: la party vista por el dueño del token (queue y streaming validan con ella).
+    rpc ConsultarParty(ConsultaParty) returns (EstadoParty);
+}
+
+service Music {
+    // Contrato 3.2, solo lo que queue necesita del recurso.
+    rpc ConsultarRecurso(ConsultaRecurso) returns (Recurso);
+}
+
+message ConsultaParty {
+    string party_id = 1;
+}
+
+message Miembro {
+    string usuario_id = 1;
+    string nombre_usuario = 2;
+    bool puede_aportar = 3;
+    bool puede_modificar_cola = 4;
+    string estado = 5;
+    bool conectado = 6;
+    optional int64 orden_ingreso = 7;
+}
+
+message EstadoParty {
+    string id = 1;
+    string nombre = 2;
+    optional string codigo = 3;
+    int64 version = 4;
+    string creada_en = 5;
+    optional string finalizada_en = 6;
+    string anfitrion_id = 7;
+    repeated Miembro miembros = 8;
+}
+
+message ConsultaRecurso {
+    string recurso_audio_id = 1;
+}
+
+message Recurso {
+    string recurso_audio_id = 1;
+    bool disponible = 2;
+    int64 duracion_ms = 3;
+}
