@@ -4,7 +4,7 @@ Frontend de **PartyEars** desarrollado con **Dart y Flutter**, organizado por m�
 
 Esta guía explica cómo preparar el entorno, descargar el repositorio y ejecutar la aplicación en **Windows**, **Linux** o un **dispositivo Android**.
 
-> **Estado actual:** el frontend es un prototipo modular. Las pantallas y la navegación de demostración no implican que la autenticación, la reproducción de música, la sincronización de parties o el chat de voz estén conectados al backend.
+> **Estado actual:** la app usa el servidor real: cuentas, catálogo, cola individual, party sincronizada, chat (P-05A) y sala de voz (P-05B, WebRTC entre los dispositivos, ver contrato 6.1).
 
 ## Requisitos
 
@@ -206,6 +206,13 @@ flutter test integration_test/party_e2e_test.dart -d linux \
 
 Sin los tokens, la prueba se omite.
 
+La de la sala de voz (T-58) necesita `party` (8003) y `streaming` (8005), con los mismos dos tokens: dos clientes entran, se conectan por WebRTC y el anfitrión silencia y bloquea al otro.
+
+```bash
+flutter test integration_test/voz_e2e_test.dart -d linux \
+  --dart-define=TOKEN_ANFITRION=<jwt> --dart-define=TOKEN_MIEMBRO=<jwt>
+```
+
 ### Durante la ejecución
 
 - En la terminal donde corre `flutter run`, presiona **`r`** para **Hot Reload**.
@@ -270,6 +277,9 @@ lib/
     ├── queue/
     │   └── presentation/queue_screen.dart
     ├── voice/
+    │   ├── data/voz_service.dart
+    │   ├── par_voz.dart
+    │   ├── sesion_voz.dart
     │   └── presentation/voice_screen.dart
     └── profile/
         └── presentation/profile_screen.dart

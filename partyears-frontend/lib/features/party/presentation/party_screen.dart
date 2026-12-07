@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_exception.dart';
-import '../../../core/widgets/common.dart';
-import '../../voice/presentation/voice_screen.dart';
 import '../data/party_models.dart';
 import 'party_en_curso.dart';
 
@@ -127,12 +125,7 @@ class _PartyScreenState extends State<PartyScreen> {
             return PartyEnCurso(key: ValueKey(party.id), party: party, onLeave: widget.onLeave);
         }
 
-        final code = widget.partyCode;
-
-        return ListView(
-            padding: const EdgeInsets.all(24),
-            children: code == null ? _noParty() : _inParty(code),
-        );
+        return ListView(padding: const EdgeInsets.all(24), children: _noParty());
     }
 
     List<Widget> _noParty() => [
@@ -179,35 +172,6 @@ class _PartyScreenState extends State<PartyScreen> {
         OutlinedButton(
             onPressed: _uniendose ? null : _join,
             child: const Text('Unirse a una Party'),
-        ),
-    ];
-
-    List<Widget> _inParty(String code) => [
-        Text('Tu party', style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 16),
-        ListTile(
-            leading: const Icon(Icons.vpn_key_outlined),
-            title: const Text('Código de invitación'),
-            subtitle: Text(code),
-            trailing: IconButton(
-                tooltip: 'Copiar código',
-                onPressed: () => copyPartyCode(context, code),
-                icon: const Icon(Icons.copy_outlined),
-            ),
-        ),
-        ListTile(
-            leading: const Icon(Icons.mic_none),
-            title: const Text('Sala de voz'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const VoiceScreen()),
-            ),
-        ),
-        const Divider(height: 40),
-            OutlinedButton.icon(
-            onPressed: () => widget.onLeave(null),
-            icon: const Icon(Icons.exit_to_app),
-            label: const Text('Salir de la party (demo)'),
         ),
     ];
 }

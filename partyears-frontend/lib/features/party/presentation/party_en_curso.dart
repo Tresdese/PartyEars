@@ -213,7 +213,7 @@ class _PartyEnCursoState extends State<PartyEnCurso> {
                         leading: const Icon(Icons.mic_none),
                         title: const Text('Sala de voz'),
                         trailing: const Icon(Icons.chevron_right),
-                        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const VoiceScreen())),
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VoiceScreen(sesion: _sesion))),
                     ),
                     const SizedBox(height: 16),
                     Wrap(

@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Voice channel (T-58, RF-27); the app still asks for it at runtime before capturing. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- WebRTC (flutter_webrtc): routes the call audio and watches the network for ICE. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
     <application
         android:label="PartyEars"
         android:name="${applicationName}"
