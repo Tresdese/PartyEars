@@ -40,13 +40,15 @@ class _ChatScreenState extends State<ChatScreen> {
     Future<void> _enviar() async {
         if (_enviando || _texto.text.trim().isEmpty) return;
         setState(() => _enviando = true);
-        final error = await _sesion.enviarMensaje(_texto.text);
+        final enviado = _texto.text;
+        final error = await _sesion.enviarMensaje(enviado);
         if (!mounted) return;
         setState(() => _enviando = false);
-        if (error == null) {
-            _texto.clear();
-        } else {
+        // Only if unchanged: whatever was typed while sending was never sent.
+        if (error != null) {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+        } else if (_texto.text == enviado) {
+            _texto.clear();
         }
         _foco.requestFocus();
     }
