@@ -92,6 +92,9 @@ class Sincronizador {
     final Duration Function() _retraso;
 
     static const _adelantoMaximo = Duration(seconds: 3);
+    // Corrections in a row that did not bring the audio within the limit before giving up on
+    // this song: a late song that sounds beats one that keeps seeking and never sounds.
+    static const _maximoSeguidas = 3;
 
     EstadoReproduccion _estado = EstadoReproduccion.detenida;
     String? _elementoAbierto;
@@ -103,6 +106,7 @@ class Sincronizador {
     // than the 200 ms limit, and the song keeps moving while it loads.
     Duration _adelanto = Duration.zero;
     DateTime? _corregidoEn;
+    int _seguidas = 0;
 
     EstadoReproduccion get estado => _estado;
 
@@ -121,6 +125,7 @@ class Sincronizador {
 
         if (estado.elementoId != _elementoAbierto) {
             _elementoAbierto = estado.elementoId;
+            _seguidas = 0;
             await abrirAudio(estado.recursoAudioId!, _objetivo());
             // A newer state may have arrived while the file was loading.
             if (generacion != _generacion) return;
@@ -154,19 +159,32 @@ class Sincronizador {
         // Waiting after a seek instead of checking on the next tick: the player still reports
         // the old position while it loads, and checking right away seeked forever (T-31).
         final ahora = DateTime.now();
+        // Seeking while the player waits for the network restarts the download: on a slow link
+        // (the review over VPN) the song advanced but never sounded. The wait counts from the end.
+        if (reproductor.cargando) {
+            if (_corregidoEn != null) _corregidoEn = ahora;
+            return;
+        }
         if (_corregidoEn != null && ahora.difference(_corregidoEn!) < pausaTrasCorregir) return;
         final esperada = _objetivo();
         final desfase = reproductor.posicion - esperada;
         if (desfase.abs() <= limite) {
             _corregidoEn = null;
+            _seguidas = 0;
             return;
         }
+        // Checked after the limit instead of before: if the last correction did land, the
+        // counter resets above and a later drift is corrected again.
+        if (_seguidas >= _maximoSeguidas) return;
         // Still off right after a correction: that error is what the seek costs on this device.
         if (_corregidoEn != null) {
             final nuevo = _adelanto - desfase;
             _adelanto = nuevo.isNegative ? Duration.zero : (nuevo > _adelantoMaximo ? _adelantoMaximo : nuevo);
         }
         correcciones++;
+        if (++_seguidas == _maximoSeguidas) {
+            debugPrint('sync: última corrección; si no alcanza a la party, se deja sonar');
+        }
         debugPrint('sync: desfase ${desfase.inMilliseconds} ms, corrección $correcciones, '
                    'adelanto ${_adelanto.inMilliseconds} ms');
         _corregidoEn = ahora;

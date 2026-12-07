@@ -14,6 +14,7 @@ class ReproductorFalso implements Reproductor {
     final erroresCtrl = StreamController<String>.broadcast();
     final terminadoCtrl = StreamController<void>.broadcast();
     Duration posicionActual = Duration.zero;
+    bool cargandoAhora = false;
     bool cerrado = false;
 
     @override
@@ -26,6 +27,8 @@ class ReproductorFalso implements Reproductor {
     Duration get posicion => posicionActual;
     @override
     Duration get duracion => const Duration(minutes: 3);
+    @override
+    bool get cargando => cargandoAhora;
 
     @override
     Future<void> abrir(Uri url, {Map<String, String> cabeceras = const {}, Duration desde = Duration.zero}) async => llamadas.add('abrir');
