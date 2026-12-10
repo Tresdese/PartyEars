@@ -42,10 +42,14 @@ class LoginScreen extends StatelessWidget {
           SafeArea(
             child: Align(
               alignment: Alignment.topRight,
-              child: IconButton(
-                tooltip: 'Cambiar servidor',
-                icon: const Icon(Icons.more_vert, color: AppColors.muted),
-                onPressed: () => _cambiarServidor(context),
+              // Locked while logging in: the answer would bring the old server's tokens to the new one.
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _iniciandoSesion,
+                builder: (context, iniciando, _) => IconButton(
+                  tooltip: 'Cambiar servidor',
+                  icon: const Icon(Icons.more_vert, color: AppColors.muted),
+                  onPressed: iniciando ? null : () => _cambiarServidor(context),
+                ),
               ),
             ),
           ),
@@ -54,6 +58,8 @@ class LoginScreen extends StatelessWidget {
     );
   }
 }
+
+final _iniciandoSesion = ValueNotifier(false);
 
 // Release packages only talk https: over plain http the password would travel readable.
 const _servidores = {
@@ -290,7 +296,7 @@ class _LoginForm extends StatefulWidget {
 class _LoginFormState extends State<_LoginForm> {
   final _correo = TextEditingController();
   final _contrasena = TextEditingController();
-  bool _enviando = false;
+  bool get _enviando => _iniciandoSesion.value;
 
   @override
   void dispose() {
@@ -306,7 +312,7 @@ class _LoginFormState extends State<_LoginForm> {
 
   // CU-02: api_client keeps the tokens of a successful /login, so here only navigate.
   Future<void> _entrar() async {
-    setState(() => _enviando = true);
+    setState(() => _iniciandoSesion.value = true);
     try {
       await iniciarSesion(_correo.text, _contrasena.text);
       if (!mounted) return;
@@ -317,7 +323,8 @@ class _LoginFormState extends State<_LoginForm> {
       if (!mounted) return;
       _showPending(context, e.mensaje);
     } finally {
-      if (mounted) setState(() => _enviando = false);
+      _iniciandoSesion.value = false;
+      if (mounted) setState(() {});
     }
   }
 
