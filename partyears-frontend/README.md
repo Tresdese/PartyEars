@@ -241,6 +241,8 @@ flutter build windows --release --dart-define=PARTYEARS_SIMULADO=false --dart-de
 Compress-Archive build\windows\x64\runner\Release\* PartyEars-windows-x64.zip
 ```
 
+Al fusionar en `main`, GitHub Actions (`.github/workflows/paquetes.yml`) genera los tres paquetes y los publica como un *release* del repositorio; también se puede lanzar a mano desde la pestaña Actions. Para que cada APK se pueda instalar encima del anterior, todos deben firmarse con la misma llave: guarda tu `debug.keystore` como el secreto `ANDROID_DEBUG_KEYSTORE` del repositorio (en Windows: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.android\debug.keystore")) | gh secret set ANDROID_DEBUG_KEYSTORE`). Así los APK de GitHub y los de tu PC son la misma app.
+
 Para usarlos:
 
 - **Linux:** descomprimir y ejecutar `bundle/partyears_frontend`. El equipo necesita `libmpv2`, `libsecret-1-0`, `libjsoncpp` y GTK 3 (`sudo apt install libmpv2 libsecret-1-0 libjsoncpp26 libgtk-3-0`).
