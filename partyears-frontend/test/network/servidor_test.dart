@@ -25,6 +25,12 @@ void main() {
         expect(servidorDeTexto('https://partyears.local'), 'https://partyears.local');
     });
 
+    test('los paquetes de release solo aceptan https', () {
+        expect(servidorDeTexto('192.168.1.75', soloHttps: true), '');
+        expect(servidorDeTexto('http://192.168.1.75:8001', soloHttps: true), '');
+        expect(servidorDeTexto('https://192.168.1.75:8443', soloHttps: true), 'https://192.168.1.75:8443');
+    });
+
     test('PARTYEARS_HOST acepta también el servidor desplegado', () {
         expect(ApiConfig.desdeTexto('https://192.168.1.75:8443').urlBase(Servicio.auth), 'https://192.168.1.75:8443');
         expect(ApiConfig.desdeTexto('10.8.0.6').urlBase(Servicio.auth), 'http://10.8.0.6:8001');

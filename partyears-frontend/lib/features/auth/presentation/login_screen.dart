@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/navigation/main_shell.dart';
@@ -54,8 +55,9 @@ class LoginScreen extends StatelessWidget {
   }
 }
 
+// Release packages only talk https: over plain http the password would travel readable.
 const _servidores = {
-  'localhost': 'localhost',
+  if (!kReleaseMode) 'localhost': 'localhost',
   '192.168.1.75:8443': 'https://192.168.1.75:8443',
 };
 
@@ -101,8 +103,9 @@ class _SelectorServidor extends StatelessWidget {
               builder: (_) =>
                   _DialogoServidor(inicial: personalizado ? actual : ''),
             );
-            if (escrito != null && context.mounted)
+            if (escrito != null && context.mounted) {
               Navigator.of(context).pop(escrito);
+            }
           },
         ),
       ],
@@ -256,7 +259,9 @@ class _DialogoServidorState extends State<_DialogoServidor> {
           labelText: 'https://IP:puerto del servidor o IP de una PC',
           hintText: 'https://192.168.1.75:8443',
           errorText: _invalido
-              ? 'Formato: https://192.168.1.75:8443 o 192.168.1.75'
+              ? (kReleaseMode
+                    ? 'Formato: https://192.168.1.75:8443'
+                    : 'Formato: https://192.168.1.75:8443 o 192.168.1.75')
               : null,
         ),
         onChanged: (_) {
@@ -406,14 +411,16 @@ class _LoginFormState extends State<_LoginForm> {
 
 /// Lo que se guarda como servidor: "https://host:puerto" del servidor desplegado, o solo la IP
 /// de una PC de desarrollo (http con un puerto por servicio). Vacío si no es válido.
-String servidorDeTexto(String texto) {
+String servidorDeTexto(String texto, {bool soloHttps = kReleaseMode}) {
   final limpio = texto.trim();
   final uri = Uri.tryParse(limpio.contains('://') ? limpio : 'http://$limpio');
   if (uri == null ||
       !{'http', 'https'}.contains(uri.scheme) ||
-      !_hostValido.hasMatch(uri.host))
+      !_hostValido.hasMatch(uri.host)) {
     return '';
+  }
   if (uri.hasPort && (uri.port < 1 || uri.port > 65535)) return '';
+  if (soloHttps && uri.scheme != 'https') return '';
   // The port only counts for https: in development each service has its own fixed port.
   if (uri.scheme == 'http') return uri.host;
   return uri.hasPort
