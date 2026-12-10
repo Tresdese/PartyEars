@@ -16,6 +16,15 @@ void main() {
         expect(servidorDeTexto('https://'), '');
     });
 
+    test('rechaza direcciones mal escritas en vez de guardarlas', () {
+        for (final malo in ['https://192.168.1.75:abc', 'https://192.168.1.75:8443x', 'https://192.168.1.75:99999',
+                            'https://a b', 'ftp://192.168.1.75', '', '..']) {
+            expect(servidorDeTexto(malo), '', reason: malo);
+        }
+        expect(servidorDeTexto('localhost'), 'localhost');
+        expect(servidorDeTexto('https://partyears.local'), 'https://partyears.local');
+    });
+
     test('PARTYEARS_HOST acepta también el servidor desplegado', () {
         expect(ApiConfig.desdeTexto('https://192.168.1.75:8443').urlBase(Servicio.auth), 'https://192.168.1.75:8443');
         expect(ApiConfig.desdeTexto('10.8.0.6').urlBase(Servicio.auth), 'http://10.8.0.6:8001');

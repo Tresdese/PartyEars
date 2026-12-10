@@ -131,23 +131,37 @@ void main() {
             expect(find.text('Debe tener al menos 10 caracteres.'), findsOneWidget);
         });
 
-        testWidgets('Cambiar de servidor cierra el diálogo sin errores y muestra el nuevo', (tester) async {
+        testWidgets('El menú oculto cambia el servidor y rechaza una dirección mal escrita', (tester) async {
             _useDesktopSize(tester);
             final anterior = Red.instancia.servidor;
             addTearDown(() => Red.instancia.cambiarServidor(anterior));
             await tester.pumpWidget(const PartyEarsApp());
             await tester.pumpAndSettle();
-            await tester.tap(find.text('Cambiar'));
+
+            await tester.tap(find.byTooltip('Cambiar servidor'));
             await tester.pumpAndSettle();
-            await tester.enterText(find.byType(TextField).last, 'https://192.168.1.75:8443');
+            await tester.tap(find.text('192.168.1.75:8443'));
+            await tester.pumpAndSettle();
+            expect(Red.instancia.servidor, 'https://192.168.1.75:8443');
+
+            await tester.tap(find.byTooltip('Cambiar servidor'));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Personalizada'));
+            await tester.pumpAndSettle();
+            await tester.enterText(find.byType(TextField).last, 'https://10.9.0.1:abc');
             await tester.tap(find.text('Guardar'));
-            // Frame by frame: the bug showed while the dialog was still fading out.
+            await tester.pumpAndSettle();
+            expect(find.textContaining('Formato:'), findsOneWidget);
+
+            await tester.enterText(find.byType(TextField).last, 'https://10.9.0.1:8443');
+            await tester.tap(find.text('Guardar'));
+            // Frame by frame: the old crash showed while the dialog was still fading out.
             for (var i = 0; i < 10; i++) {
                 await tester.pump(const Duration(milliseconds: 30));
             }
             await tester.pumpAndSettle();
-
-            expect(find.text('Servidor: https://192.168.1.75:8443'), findsOneWidget);
+            expect(Red.instancia.servidor, 'https://10.9.0.1:8443');
+            expect(find.text('Dirección personalizada'), findsNothing);
         });
 
         testWidgets('Muestra la pantalla de inicio de sesión', 
