@@ -10,6 +10,7 @@ import '../../core/network/ws_client.dart';
 import '../music/data/catalogo_service.dart';
 import '../player/audio_backend.dart';
 import '../player/reproductor.dart';
+import '../voice/sesion_voz.dart';
 import 'data/cola_models.dart';
 import 'data/cola_service.dart';
 import 'data/party_models.dart';
@@ -107,6 +108,10 @@ class SesionParty extends ChangeNotifier {
     bool get esAnfitrion => _party.codigo != null || (usuarioId != null && usuarioId == _party.anfitrionId);
     bool get puedeSaltar => esAnfitrion || (_party.miembro(usuarioId)?.puedeModificarCola ?? false);
     bool get puedeAportar => esAnfitrion || (_party.miembro(usuarioId)?.puedeAportar ?? false);
+
+    /// Sala de voz (T-58): se crea al abrirla y se cierra con la party.
+    SesionVoz? _voz;
+    SesionVoz get voz => _voz ??= SesionVoz.fabrica(_party.id, usuarioId);
 
     /// Chat (contrato 4.6), del más viejo al más nuevo.
     final mensajes = <MensajeChat>[];
@@ -551,6 +556,7 @@ class SesionParty extends ChangeNotifier {
         _pings?.cancel();
         if (!_relojListo.isCompleted) _relojListo.complete();
         sincronizador.cerrar();
+        await _voz?.cerrar();
         for (final s in _suscripciones) {
             await s.cancel();
         }
