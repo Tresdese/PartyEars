@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/navigation/main_shell.dart';
@@ -17,24 +18,103 @@ class LoginScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final compact = isCompact(context);
     return Scaffold(
-      body: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: Stack(
         children: [
-          if (!compact) const Expanded(flex: 8, child: _BrandPanel()),
-          Expanded(
-            flex: 7,
-            child: Center(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.all(compact ? 24 : 40),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 410),
-                  child: const _LoginForm(),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!compact) const Expanded(flex: 8, child: _BrandPanel()),
+              Expanded(
+                flex: 7,
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.all(compact ? 24 : 40),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 410),
+                      child: const _LoginForm(),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          // Out of sight on purpose: only whoever sets up the demo needs to change the server.
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topRight,
+              // Locked while logging in: the answer would bring the old server's tokens to the new one.
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _iniciandoSesion,
+                builder: (context, iniciando, _) => IconButton(
+                  tooltip: 'Cambiar servidor',
+                  icon: const Icon(Icons.more_vert, color: AppColors.muted),
+                  onPressed: iniciando ? null : () => _cambiarServidor(context),
                 ),
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+final _iniciandoSesion = ValueNotifier(false);
+
+// Release packages only talk https: over plain http the password would travel readable.
+const _servidores = {
+  if (!kReleaseMode) 'localhost': 'localhost',
+  '192.168.1.75:8443': 'https://192.168.1.75:8443',
+};
+
+Future<void> _cambiarServidor(BuildContext context) async {
+  final elegido = await showDialog<String>(
+    context: context,
+    builder: (_) => const _SelectorServidor(),
+  );
+  if (elegido == null || elegido == Red.instancia.servidor) return;
+  // The saved party code belongs to the old backend's database session.
+  await PartyService.olvidar();
+  await Red.instancia.cambiarServidor(elegido);
+  if (context.mounted) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Servidor: $elegido')));
+  }
+}
+
+class _SelectorServidor extends StatelessWidget {
+  const _SelectorServidor();
+
+  @override
+  Widget build(BuildContext context) {
+    final actual = Red.instancia.servidor;
+    final personalizado = !_servidores.containsValue(actual);
+    return SimpleDialog(
+      title: const Text('Servidor de PartyEars'),
+      children: [
+        for (final MapEntry(key: nombre, value: servidor)
+            in _servidores.entries)
+          ListTile(
+            title: Text(nombre),
+            trailing: servidor == actual ? const Icon(Icons.check) : null,
+            onTap: () => Navigator.of(context).pop(servidor),
+          ),
+        ListTile(
+          title: const Text('Personalizada'),
+          subtitle: personalizado ? Text(actual) : null,
+          trailing: personalizado ? const Icon(Icons.check) : null,
+          onTap: () async {
+            final escrito = await showDialog<String>(
+              context: context,
+              builder: (_) =>
+                  _DialogoServidor(inicial: personalizado ? actual : ''),
+            );
+            if (escrito != null && context.mounted) {
+              Navigator.of(context).pop(escrito);
+            }
+          },
+        ),
+      ],
     );
   }
 }
@@ -156,6 +236,16 @@ class _DialogoServidor extends StatefulWidget {
 
 class _DialogoServidorState extends State<_DialogoServidor> {
   late final _campo = TextEditingController(text: widget.inicial);
+  bool _invalido = false;
+
+  void _guardar() {
+    final servidor = servidorDeTexto(_campo.text);
+    if (servidor.isEmpty) {
+      setState(() => _invalido = true);
+    } else {
+      Navigator.of(context).pop(servidor);
+    }
+  }
 
   @override
   void dispose() {
@@ -166,26 +256,31 @@ class _DialogoServidorState extends State<_DialogoServidor> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Servidor de PartyEars'),
+      title: const Text('Dirección personalizada'),
       content: TextField(
         controller: _campo,
         autofocus: true,
         keyboardType: TextInputType.url,
-        decoration: const InputDecoration(
-          labelText: 'IP de una PC o https:// del servidor',
+        decoration: InputDecoration(
+          labelText: 'https://IP:puerto del servidor o IP de una PC',
           hintText: 'https://192.168.1.75:8443',
+          errorText: _invalido
+              ? (kReleaseMode
+                    ? 'Formato: https://192.168.1.75:8443'
+                    : 'Formato: https://192.168.1.75:8443 o 192.168.1.75')
+              : null,
         ),
-        onSubmitted: (texto) => Navigator.of(context).pop(texto),
+        onChanged: (_) {
+          if (_invalido) setState(() => _invalido = false);
+        },
+        onSubmitted: (_) => _guardar(),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancelar'),
         ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(_campo.text),
-          child: const Text('Guardar'),
-        ),
+        FilledButton(onPressed: _guardar, child: const Text('Guardar')),
       ],
     );
   }
@@ -201,7 +296,7 @@ class _LoginForm extends StatefulWidget {
 class _LoginFormState extends State<_LoginForm> {
   final _correo = TextEditingController();
   final _contrasena = TextEditingController();
-  bool _enviando = false;
+  bool get _enviando => _iniciandoSesion.value;
 
   @override
   void dispose() {
@@ -215,22 +310,9 @@ class _LoginFormState extends State<_LoginForm> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> _cambiarServidor() async {
-    final host = await showDialog<String>(
-      context: context,
-      builder: (_) => _DialogoServidor(inicial: Red.instancia.servidor),
-    );
-    final limpio = host == null ? '' : servidorDeTexto(host);
-    if (limpio.isEmpty) return;
-    // The saved party code belongs to the old backend's database session.
-    await PartyService.olvidar();
-    await Red.instancia.cambiarServidor(limpio);
-    if (mounted) setState(() {});
-  }
-
   // CU-02: api_client keeps the tokens of a successful /login, so here only navigate.
   Future<void> _entrar() async {
-    setState(() => _enviando = true);
+    setState(() => _iniciandoSesion.value = true);
     try {
       await iniciarSesion(_correo.text, _contrasena.text);
       if (!mounted) return;
@@ -241,7 +323,8 @@ class _LoginFormState extends State<_LoginForm> {
       if (!mounted) return;
       _showPending(context, e.mensaje);
     } finally {
-      if (mounted) setState(() => _enviando = false);
+      _iniciandoSesion.value = false;
+      if (mounted) setState(() {});
     }
   }
 
@@ -306,22 +389,7 @@ class _LoginFormState extends State<_LoginForm> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                'Servidor: ${Red.instancia.servidor}',
-                style: const TextStyle(color: AppColors.muted, fontSize: 12),
-              ),
-              TextButton(
-                onPressed: _enviando ? null : _cambiarServidor,
-                child: const Text('Cambiar', style: TextStyle(fontSize: 12)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 24),
           const Divider(),
           const SizedBox(height: 16),
           Wrap(
@@ -334,7 +402,9 @@ class _LoginFormState extends State<_LoginForm> {
               ),
               TextButton(
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => const RegisterScreen()),
+                  MaterialPageRoute<void>(
+                    builder: (_) => const RegisterScreen(),
+                  ),
                 ),
                 child: const Text('Crear una cuenta'),
               ),
@@ -348,16 +418,26 @@ class _LoginFormState extends State<_LoginForm> {
 
 /// Lo que se guarda como servidor: "https://host:puerto" del servidor desplegado, o solo la IP
 /// de una PC de desarrollo (http con un puerto por servicio). Vacío si no es válido.
-String servidorDeTexto(String texto) {
-  var resto = texto.trim();
-  final seguro = resto.startsWith('https://');
-  final esquema = resto.indexOf('://');
-  if (esquema >= 0) resto = resto.substring(esquema + 3);
-  final autoridad = resto.split('/').first;
-  if (autoridad.isEmpty || autoridad.contains(' ')) return '';
+String servidorDeTexto(String texto, {bool soloHttps = kReleaseMode}) {
+  final limpio = texto.trim();
+  final uri = Uri.tryParse(limpio.contains('://') ? limpio : 'http://$limpio');
+  if (uri == null ||
+      !{'http', 'https'}.contains(uri.scheme) ||
+      !_hostValido.hasMatch(uri.host)) {
+    return '';
+  }
+  if (uri.hasPort && (uri.port < 1 || uri.port > 65535)) return '';
+  if (soloHttps && uri.scheme != 'https') return '';
   // The port only counts for https: in development each service has its own fixed port.
-  return seguro ? 'https://$autoridad' : autoridad.split(':').first;
+  if (uri.scheme == 'http') return uri.host;
+  return uri.hasPort
+      ? 'https://${uri.host}:${uri.port}'
+      : 'https://${uri.host}';
 }
+
+final _hostValido = RegExp(
+  r'^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$',
+);
 
 /// CU-02. Lanza ApiException con el mensaje del servidor si el correo o la contraseña fallan.
 Future<void> iniciarSesion(String correo, String contrasena) async {

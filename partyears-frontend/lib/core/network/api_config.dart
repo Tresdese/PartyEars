@@ -1,4 +1,6 @@
 import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum Servicio {
@@ -62,7 +64,9 @@ class ApiConfig {
             if (texto == null) return porDefecto;
             
             final guardado = jsonDecode(texto) as Map<String, dynamic>;
-            
+            // A release package ignores an http server saved by an earlier development build.
+            if (kReleaseMode && !'${guardado[Servicio.auth.nombre]}'.startsWith('https://')) return porDefecto;
+
             return ApiConfig({for (final s in Servicio.values) s: (guardado[s.nombre] as String?) ?? porDefecto.urlBase(s),});
         } catch (_) {
             return porDefecto;
