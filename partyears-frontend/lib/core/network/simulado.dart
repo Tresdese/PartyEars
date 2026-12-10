@@ -120,6 +120,21 @@ class MockApiClient implements ApiClient {
 
         if (operacion.contains('queue/mi-cola')) return _miCola.atender(operacion, query, datos, _usuarioActual!);
 
+        if (operacion == 'GET queue/estadisticas') {
+            final hoy = DateTime.now();
+            return {
+                'zona_horaria': 'America/Mexico_City',
+                'hoy': {'canciones': 0, 'minutos': 0},
+                'mes': {'canciones': 0, 'minutos': 0},
+                'por_dia': [
+                    for (var i = 29; i >= 0; i--)
+                        {'fecha': hoy.subtract(Duration(days: i)).toIso8601String().substring(0, 10), 'canciones': 0},
+                ],
+                'top_canciones': <Object>[],
+                'top_artistas': <Object>[],
+            };
+        }
+
         if (RegExp(r'^GET queue/parties/([^/]+)/cola$').hasMatch(operacion)) {
             return {'id': 'cola-simulada', 'modalidad': 'compartida', 'version': 0, 'actual': null, 'pendientes': <Object>[]};
         }

@@ -4,6 +4,7 @@ import '../../../core/network/sesion_usuario.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common.dart';
 import '../../party/sincronizacion.dart';
+import '../../stats/presentation/estadisticas_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.usuario});
@@ -129,6 +130,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               icon: const Icon(Icons.person_outline, size: 18),
               label: const Text('Editar perfil'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const EstadisticasScreen()),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primaryLight,
+                side: const BorderSide(color: Color(0xFF4A4167)),
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.bar_chart, size: 18),
+              label: const Text('Tus estadísticas'),
             ),
           ),
         ],
