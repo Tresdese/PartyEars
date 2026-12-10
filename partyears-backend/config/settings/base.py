@@ -49,7 +49,8 @@ def database(service):
 
 SECRET_KEY = env('SECRET_KEY')
 
-DEBUG = True
+# Off unless .env asks for it: with DEBUG on, any error shows the traceback and settings to the client.
+DEBUG = os.environ.get('DEBUG', '').lower() == 'true'
 
 # From .env instead of a fixed list: each PC and the server are reached by a different IP.
 # localhost always instead of only when the list is empty: Django drops it once any host is set.
