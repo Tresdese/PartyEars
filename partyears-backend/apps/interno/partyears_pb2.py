@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1c\x61pps/interno/partyears.proto\x12\x11partyears.interno\"!\n\rConsultaParty\x12\x10\n\x08party_id\x18\x01 \x01(\t\"\xbb\x01\n\x07Miembro\x12\x12\n\nusuario_id\x18\x01 \x01(\t\x12\x16\n\x0enombre_usuario\x18\x02 \x01(\t\x12\x15\n\rpuede_aportar\x18\x03 \x01(\x08\x12\x1c\n\x14puede_modificar_cola\x18\x04 \x01(\x08\x12\x0e\n\x06\x65stado\x18\x05 \x01(\t\x12\x11\n\tconectado\x18\x06 \x01(\x08\x12\x1a\n\rorden_ingreso\x18\x07 \x01(\x03H\x00\x88\x01\x01\x42\x10\n\x0e_orden_ingreso\"\xdf\x01\n\x0b\x45stadoParty\x12\n\n\x02id\x18\x01 \x01(\t\x12\x0e\n\x06nombre\x18\x02 \x01(\t\x12\x13\n\x06\x63odigo\x18\x03 \x01(\tH\x00\x88\x01\x01\x12\x0f\n\x07version\x18\x04 \x01(\x03\x12\x11\n\tcreada_en\x18\x05 \x01(\t\x12\x1a\n\rfinalizada_en\x18\x06 \x01(\tH\x01\x88\x01\x01\x12\x14\n\x0c\x61nfitrion_id\x18\x07 \x01(\t\x12,\n\x08miembros\x18\x08 \x03(\x0b\x32\x1a.partyears.interno.MiembroB\t\n\x07_codigoB\x10\n\x0e_finalizada_en\"+\n\x0f\x43onsultaRecurso\x12\x18\n\x10recurso_audio_id\x18\x01 \x01(\t\"L\n\x07Recurso\x12\x18\n\x10recurso_audio_id\x18\x01 \x01(\t\x12\x12\n\ndisponible\x18\x02 \x01(\x08\x12\x13\n\x0b\x64uracion_ms\x18\x03 \x01(\x03\x32[\n\x05Party\x12R\n\x0e\x43onsultarParty\x12 .partyears.interno.ConsultaParty\x1a\x1e.partyears.interno.EstadoParty2[\n\x05Music\x12R\n\x10\x43onsultarRecurso\x12\".partyears.interno.ConsultaRecurso\x1a\x1a.partyears.interno.Recursob\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1c\x61pps/interno/partyears.proto\x12\x11partyears.interno\"!\n\rConsultaParty\x12\x10\n\x08party_id\x18\x01 \x01(\t\"\xbb\x01\n\x07Miembro\x12\x12\n\nusuario_id\x18\x01 \x01(\t\x12\x16\n\x0enombre_usuario\x18\x02 \x01(\t\x12\x15\n\rpuede_aportar\x18\x03 \x01(\x08\x12\x1c\n\x14puede_modificar_cola\x18\x04 \x01(\x08\x12\x0e\n\x06\x65stado\x18\x05 \x01(\t\x12\x11\n\tconectado\x18\x06 \x01(\x08\x12\x1a\n\rorden_ingreso\x18\x07 \x01(\x03H\x00\x88\x01\x01\x42\x10\n\x0e_orden_ingreso\"\xdf\x01\n\x0b\x45stadoParty\x12\n\n\x02id\x18\x01 \x01(\t\x12\x0e\n\x06nombre\x18\x02 \x01(\t\x12\x13\n\x06\x63odigo\x18\x03 \x01(\tH\x00\x88\x01\x01\x12\x0f\n\x07version\x18\x04 \x01(\x03\x12\x11\n\tcreada_en\x18\x05 \x01(\t\x12\x1a\n\rfinalizada_en\x18\x06 \x01(\tH\x01\x88\x01\x01\x12\x14\n\x0c\x61nfitrion_id\x18\x07 \x01(\t\x12,\n\x08miembros\x18\x08 \x03(\x0b\x32\x1a.partyears.interno.MiembroB\t\n\x07_codigoB\x10\n\x0e_finalizada_en\"(\n\x17\x43onsultaParticipaciones\x12\r\n\x05\x64\x65sde\x18\x01 \x01(\t\"[\n\rParticipacion\x12\x10\n\x08party_id\x18\x01 \x01(\t\x12\x12\n\nentrada_en\x18\x02 \x01(\t\x12\x16\n\tsalida_en\x18\x03 \x01(\tH\x00\x88\x01\x01\x42\x0c\n\n_salida_en\"L\n\x0fParticipaciones\x12\x39\n\x0fparticipaciones\x18\x01 \x03(\x0b\x32 .partyears.interno.Participacion\"+\n\x0f\x43onsultaRecurso\x12\x18\n\x10recurso_audio_id\x18\x01 \x01(\t\"n\n\x07Recurso\x12\x18\n\x10recurso_audio_id\x18\x01 \x01(\t\x12\x12\n\ndisponible\x18\x02 \x01(\x08\x12\x13\n\x0b\x64uracion_ms\x18\x03 \x01(\x03\x12\x0e\n\x06titulo\x18\x04 \x01(\t\x12\x10\n\x08\x61rtistas\x18\x05 \x03(\t2\xc7\x01\n\x05Party\x12R\n\x0e\x43onsultarParty\x12 .partyears.interno.ConsultaParty\x1a\x1e.partyears.interno.EstadoParty\x12j\n\x18\x43onsultarParticipaciones\x12*.partyears.interno.ConsultaParticipaciones\x1a\".partyears.interno.Participaciones2[\n\x05Music\x12R\n\x10\x43onsultarRecurso\x12\".partyears.interno.ConsultaRecurso\x1a\x1a.partyears.interno.Recursob\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -37,12 +37,18 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_MIEMBRO']._serialized_end=274
   _globals['_ESTADOPARTY']._serialized_start=277
   _globals['_ESTADOPARTY']._serialized_end=500
-  _globals['_CONSULTARECURSO']._serialized_start=502
-  _globals['_CONSULTARECURSO']._serialized_end=545
-  _globals['_RECURSO']._serialized_start=547
-  _globals['_RECURSO']._serialized_end=623
-  _globals['_PARTY']._serialized_start=625
-  _globals['_PARTY']._serialized_end=716
-  _globals['_MUSIC']._serialized_start=718
-  _globals['_MUSIC']._serialized_end=809
+  _globals['_CONSULTAPARTICIPACIONES']._serialized_start=502
+  _globals['_CONSULTAPARTICIPACIONES']._serialized_end=542
+  _globals['_PARTICIPACION']._serialized_start=544
+  _globals['_PARTICIPACION']._serialized_end=635
+  _globals['_PARTICIPACIONES']._serialized_start=637
+  _globals['_PARTICIPACIONES']._serialized_end=713
+  _globals['_CONSULTARECURSO']._serialized_start=715
+  _globals['_CONSULTARECURSO']._serialized_end=758
+  _globals['_RECURSO']._serialized_start=760
+  _globals['_RECURSO']._serialized_end=870
+  _globals['_PARTY']._serialized_start=873
+  _globals['_PARTY']._serialized_end=1072
+  _globals['_MUSIC']._serialized_start=1074
+  _globals['_MUSIC']._serialized_end=1165
 # @@protoc_insertion_point(module_scope)

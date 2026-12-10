@@ -1,10 +1,11 @@
 import uuid
+from datetime import datetime, timedelta, timezone
 
 from django.test import TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
 from apps.interno.servidor import crear_servidor
-from apps.musicqueue.cliente_party import consultar_party
+from apps.musicqueue.cliente_party import consultar_participaciones, consultar_party
 from apps.parties.errores import ErrorApi
 from .utilidades import CLAVE_PUBLICA, OTRA_CLAVE_PRIVADA, hacer_token
 
@@ -48,3 +49,10 @@ class ConsultarPartyPorGrpcTests(TransactionTestCase):
     def test_token_de_otra_firma_es_rechazado(self):
         token = hacer_token(uuid.uuid4(), clave=OTRA_CLAVE_PRIVADA)
         self.assertEqual(self.error(token), (401, 'TOKEN_INVALIDO'))
+
+    def test_participaciones_del_dueno_del_token(self):
+        desde = datetime.now(timezone.utc) - timedelta(days=1)
+        (participacion,) = consultar_participaciones(self.token, desde)
+        self.assertEqual(participacion['party_id'], self.party_id)
+        self.assertIsNone(participacion['salida_en'])
+        self.assertEqual(consultar_participaciones(hacer_token(uuid.uuid4()), desde), [])

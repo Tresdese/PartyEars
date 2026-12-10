@@ -1,8 +1,8 @@
 from django.urls import path
 
-from .views import (ColaView, ElementosView, ElementoView, MiColaView, MiElementoView,
-                    MiReproduccionView, MisElementosView, MiTerminadaView, ReproduccionView,
-                    TerminadaView)
+from .views import (ColaView, ElementosView, ElementoView, EstadisticasView, MiColaView,
+                    MiElementoView, MiReproduccionView, MisElementosView, MiTerminadaView,
+                    ReproduccionView, TerminadaView)
 
 PREFIJO = 'api/v1/queue/parties/<uuid:party_id>/cola'
 PREFIJO_INDIVIDUAL = 'api/v1/queue/mi-cola'
@@ -19,4 +19,5 @@ urlpatterns = [
     path(f'{PREFIJO_INDIVIDUAL}/elementos/<uuid:elemento_id>/terminada',
          MiTerminadaView.as_view()),
     path(f'{PREFIJO_INDIVIDUAL}/reproduccion', MiReproduccionView.as_view()),
+    path('api/v1/queue/estadisticas', EstadisticasView.as_view()),
 ]

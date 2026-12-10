@@ -15,7 +15,8 @@ from apps.music.management.commands.cargar_catalogo import generar_carpeta_muest
 from apps.interno.servidor import crear_servidor
 from apps.music.models import Artista, Cancion, RecursoAudio
 from apps.music.servicios import _duracion_ogg_ms
-from apps.musicqueue.cliente_music import duracion_recurso, exigir_audio_disponible
+from apps.musicqueue.cliente_music import (duracion_recurso, exigir_audio_disponible,
+                                         recurso_para_estadisticas)
 from apps.parties.errores import ErrorApi
 
 
@@ -190,6 +191,13 @@ class ConsultarRecursoPorGrpcTests(TransactionTestCase):
         with self.assertRaises(ErrorApi) as capturado:
             exigir_audio_disponible(self.token, uuid.uuid4())
         self.assertEqual(capturado.exception.estado, 410)
+
+    def test_titulo_y_artistas_para_estadisticas(self):
+        datos = recurso_para_estadisticas(self.token, self.recurso.id)
+        self.assertEqual(datos['titulo'], self.recurso.cancion.titulo)
+        self.assertEqual(datos['duracion_ms'], self.recurso.duracion_ms)
+        self.assertTrue(datos['artistas'])
+        self.assertIsNone(recurso_para_estadisticas(self.token, uuid.uuid4()))
 
     def test_sin_token_valido_no_responde_el_recurso(self):
         with self.assertRaises(ErrorApi) as capturado:

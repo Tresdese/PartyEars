@@ -376,11 +376,13 @@ def _posicion_actual(elemento, ahora):
 
 
 def _cerrar_actual(actual, estado_final, ahora):
+    # Kept as where the song got to: listening statistics count a skip only past 50 % (5.4).
+    actual.posicion_base_ms = _posicion_actual(actual, ahora)
     actual.estado = estado_final
     # max() because fin_en cannot precede referencia_en, which is in the future while the
     # song is still in its start lead.
     actual.fin_en = max(ahora, actual.referencia_en)
-    actual.save(update_fields=['estado', 'fin_en'])
+    actual.save(update_fields=['estado', 'fin_en', 'posicion_base_ms'])
 
 
 def _iniciar_siguiente(cola, ahora):
