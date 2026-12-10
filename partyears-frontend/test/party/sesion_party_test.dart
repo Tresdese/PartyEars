@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:partyears_frontend/core/network/api_exception.dart';
 import 'package:partyears_frontend/core/network/simulado.dart';
@@ -148,6 +150,54 @@ void main() {
         ]);
         final otra = crear(party, usuarioId: 'u2');
         expect((otra.esAnfitrion, otra.puedeSaltar), (false, true));
+    });
+
+    group('chat (RF-26)', () {
+        Map<String, dynamic> mensajeJson(int id, String autor) =>
+            {'id': id, 'autor_id': autor, 'nombre_usuario': autor, 'contenido': 'hola $id', 'creado_en': '2026-12-07T10:00:00Z'};
+
+        test('un mensaje de otro con el chat cerrado cuenta como no leído', () async {
+            ws.emitir('chat.mensaje', datos: mensajeJson(1, 'u2'));
+            await procesar();
+            expect(sesion.mensajes.map((m) => m.contenido), ['hola 1']);
+            expect(sesion.noLeidos, 1);
+            sesion.chatAbierto = true;
+            expect(sesion.noLeidos, 0);
+        });
+
+        test('el propio mensaje no se duplica al llegar por el POST y por el WebSocket', () async {
+            expect(await sesion.enviarMensaje('  hola  '), isNull);
+            ws.emitir('chat.mensaje', datos: {...mensajeJson(101, 'yo'), 'contenido': 'hola'});
+            await procesar();
+            expect(partyService.enviados, ['hola']);
+            expect(sesion.mensajes.length, 1);
+        });
+
+        test('un mensaje en vivo antes del historial no oculta los anteriores', () async {
+            final otra = PartyServiceFalso(partyDePrueba)..hayMasMensajes = true;
+            final ws2 = WsSimulado();
+            final s2 = SesionParty(party: partyDePrueba, partyService: otra, colaService: colaService, ws: ws2,
+                                   reproductor: ReproductorFalso(), abrirAudio: (_, _) async {});
+            addTearDown(s2.cerrar);
+            otra.retrasoMensajes = Completer<void>();
+            await s2.iniciar();
+            await procesar();
+            ws2.emitir('chat.mensaje', datos: mensajeJson(60, 'u2'));
+            await procesar();
+            otra.retrasoMensajes!.complete();
+            await procesar();
+            expect(s2.hayMasMensajes, isTrue);
+        });
+
+        test('rechaza mensajes de más de 4096 bytes sin mandarlos', () async {
+            expect(await sesion.enviarMensaje('ñ' * 2049), 'El mensaje es demasiado largo');
+            expect(partyService.enviados, isEmpty);
+        });
+
+        test('si la party terminó lo dice en vez de un error genérico', () async {
+            partyService.errorChat = const ApiException(codigo: 'PARTY_FINALIZADA', mensaje: 'x');
+            expect(await sesion.enviarMensaje('hola'), 'Ya no puedes enviar mensajes en esta party');
+        });
     });
 
     test('party finalizada cierra la sesión y el audio', () async {

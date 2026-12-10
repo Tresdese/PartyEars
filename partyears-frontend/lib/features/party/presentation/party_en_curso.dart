@@ -9,6 +9,7 @@ import '../../voice/presentation/voice_screen.dart';
 import '../data/party_models.dart';
 import '../sesion_party.dart';
 import 'agregar_cancion_screen.dart';
+import 'chat_screen.dart';
 
 /// Pantalla de una party en curso (T-55): canción, cola, participantes y conexión.
 class PartyEnCurso extends StatefulWidget {
@@ -193,6 +194,21 @@ class _PartyEnCursoState extends State<PartyEnCurso> {
                                 rehabilitar: m.expulsado ? () => _rehabilitar(m) : null,
                             ),
                     const Divider(height: 32),
+                    ListTile(
+                        leading: Badge(
+                            isLabelVisible: _sesion.noLeidos > 0,
+                            label: Text('${_sesion.noLeidos}'),
+                            child: const Icon(Icons.chat_bubble_outline),
+                        ),
+                        title: const Text('Chat'),
+                        subtitle: switch (_sesion.noLeidos) {
+                            0 => null,
+                            1 => const Text('1 mensaje nuevo'),
+                            final n => Text('$n mensajes nuevos'),
+                        },
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatScreen(sesion: _sesion))),
+                    ),
                     ListTile(
                         leading: const Icon(Icons.mic_none),
                         title: const Text('Sala de voz'),

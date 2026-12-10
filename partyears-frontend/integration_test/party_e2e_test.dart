@@ -139,6 +139,11 @@ void main() {
         expect(await miembro.agregar(recursos[3]),
                'Ya no tienes permiso para agregar canciones a esta party');
 
+        // T-57: a message from the member reaches the host live, once.
+        expect(await miembro.enviarMensaje('¿la siguiente?'), isNull);
+        await _esperarHasta(() => anfitrion.mensajes.any((m) => m.contenido == '¿la siguiente?'));
+        expect(miembro.mensajes.where((m) => m.contenido == '¿la siguiente?').length, 1);
+
         // T-37: the member leaves, the host sees it live, then the host ends the party.
         final miembroId = miembro.usuarioId;
         expect(await miembro.salir(), isNull);

@@ -108,6 +108,80 @@ class SesionParty extends ChangeNotifier {
     bool get puedeSaltar => esAnfitrion || (_party.miembro(usuarioId)?.puedeModificarCola ?? false);
     bool get puedeAportar => esAnfitrion || (_party.miembro(usuarioId)?.puedeAportar ?? false);
 
+    /// Chat (contrato 4.6), del más viejo al más nuevo.
+    final mensajes = <MensajeChat>[];
+    bool hayMasMensajes = false;
+    bool _cargandoMensajes = false;
+    bool _historialCargado = false;
+
+    /// Mensajes de otros que llegaron con el chat cerrado, para el aviso en la pantalla.
+    int noLeidos = 0;
+    bool _chatAbierto = false;
+
+    // Notifies only when the unread count changes: closing the chat changes nothing on screen,
+    // and it happens while the route is being disposed, when no rebuild may be requested.
+    set chatAbierto(bool abierto) {
+        _chatAbierto = abierto;
+        if (abierto && noLeidos > 0) _cambiar(() => noLeidos = 0);
+    }
+
+    /// Devuelve el mensaje de error para el usuario, o null si se envió.
+    Future<String?> enviarMensaje(String texto) async {
+        final contenido = texto.trim();
+        if (contenido.isEmpty) return null;
+        // Contract 4.6 counts bytes, not characters: an emoji is 4.
+        if (utf8.encode(contenido).length > 4096) return 'El mensaje es demasiado largo';
+        try {
+            _agregarMensaje(await partyService.enviarMensaje(_party.id, contenido));
+            return null;
+        } on ApiException catch (e) {
+            return switch (e.codigo) {
+                'NO_ES_MIEMBRO' || 'PARTY_FINALIZADA' => 'Ya no puedes enviar mensajes en esta party',
+                'DATOS_INVALIDOS' => 'El mensaje es demasiado largo',
+                _ => 'No fue posible enviar el mensaje',
+            };
+        }
+    }
+
+    /// La página anterior del chat, al subir hasta el mensaje más viejo.
+    Future<void> cargarMensajesAnteriores() async {
+        if (!hayMasMensajes || mensajes.isEmpty) return;
+        await _pedirMensajes(antesDe: mensajes.first.id);
+    }
+
+    Future<void> _pedirMensajes({int? antesDe}) async {
+        if (_cargandoMensajes) return;
+        _cargandoMensajes = true;
+        try {
+            final pagina = await partyService.mensajes(_party.id, antesDe: antesDe);
+            _cambiar(() {
+                final conocidos = {for (final m in mensajes) m.id};
+                // Only the oldest page says whether there is more before it; a live message
+                // arriving before the first page must not hide that answer.
+                if (antesDe != null || !_historialCargado) hayMasMensajes = pagina.hayMas;
+                _historialCargado = true;
+                mensajes
+                    ..addAll(pagina.mensajes.where((m) => !conocidos.contains(m.id)))
+                    ..sort((a, b) => a.id.compareTo(b.id));
+            });
+        } on ApiException {
+            // The chat stays as it was; the next reconnection asks again.
+        } finally {
+            _cargandoMensajes = false;
+        }
+    }
+
+    // Ids instead of trusting the order: the sender gets its own message twice, from the POST
+    // and from chat.mensaje, in either order.
+    void _agregarMensaje(MensajeChat mensaje) {
+        if (mensajes.any((m) => m.id == mensaje.id)) return;
+        _cambiar(() {
+            mensajes.add(mensaje);
+            mensajes.sort((a, b) => a.id.compareTo(b.id));
+            if (!_chatAbierto && mensaje.autorId != usuarioId) noLeidos++;
+        });
+    }
+
     String? _claveAgregar;
     String? _recursoReintento;
 
@@ -259,6 +333,8 @@ class SesionParty extends ChangeNotifier {
                 _aplicarCola(EstadoCola.desdeJson(evento.datos));
             case 'reproduccion.estado':
                 await _aplicarReproduccion(EstadoReproduccion.desdeJson(evento.datos));
+            case 'chat.mensaje':
+                _agregarMensaje(MensajeChat.desdeJson(evento.datos));
             case 'party.finalizada':
                 _cambiar(() {
                     motivoFinalizacion = evento.datos['motivo'] as String?;
@@ -343,6 +419,9 @@ class SesionParty extends ChangeNotifier {
 
     Future<void> _pedirInstantaneas() async {
         await _pedirParty();
+        // Not awaited: the chat must not delay the music; messages missed while offline arrive here.
+        // shortcut: only the newest 50, so a gap of more than 50 stays unfilled; page forward from the last id if that matters.
+        unawaited(_pedirMensajes());
         try {
             final cola = await colaService.consultar(_party.id);
             _aplicarCola(cola);
