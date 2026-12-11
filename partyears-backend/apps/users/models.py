@@ -41,3 +41,36 @@ class Sesion(models.Model):
     class Meta:
         managed = False
         db_table = '"auth"."sesion"'
+
+
+class Amistad(models.Model):
+    PENDIENTE = 'pendiente'
+    ACEPTADA = 'aceptada'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4)
+    solicitante = models.ForeignKey(Usuario, on_delete=models.DO_NOTHING, db_column='solicitante_id',
+                                    related_name='+')
+    destinatario = models.ForeignKey(Usuario, on_delete=models.DO_NOTHING, db_column='destinatario_id',
+                                     related_name='+')
+    estado = models.CharField(max_length=16)
+    creada_en = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        managed = False
+        db_table = '"auth"."amistad"'
+
+
+class Invitacion(models.Model):
+    """Invitación de un amigo a una party: lleva el código para entrar con el flujo normal."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4)
+    de = models.ForeignKey(Usuario, on_delete=models.DO_NOTHING, db_column='de_id', related_name='+')
+    para = models.ForeignKey(Usuario, on_delete=models.DO_NOTHING, db_column='para_id', related_name='+')
+    party_id = models.UUIDField()
+    codigo = models.CharField(max_length=6)
+    nombre_party = models.CharField(max_length=100)
+    creada_en = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        managed = False
+        db_table = '"auth"."invitacion"'
