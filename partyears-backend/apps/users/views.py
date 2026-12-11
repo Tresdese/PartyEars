@@ -3,6 +3,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from . import amigos
 from .servicios import (
     actualizar_perfil,
     cerrar_sesion,
@@ -72,3 +73,47 @@ class PerfilView(APIView):
 
     def patch(self, request):
         return Response(actualizar_perfil(request.user, request.data), status=200)
+
+
+class AmigosView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(amigos.listar_amigos(request.user), status=200)
+
+    def post(self, request):
+        cuerpo, estado = amigos.solicitar_amistad(request.user, request.data)
+        return Response(cuerpo, status=estado)
+
+
+class AmistadView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, amistad_id):
+        amigos.eliminar_amistad(request.user, amistad_id)
+        return Response(status=204)
+
+
+class AceptarAmistadView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, amistad_id):
+        return Response(amigos.aceptar_amistad(request.user, amistad_id), status=200)
+
+
+class InvitacionesView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({'resultados': amigos.listar_invitaciones(request.user)}, status=200)
+
+    def post(self, request):
+        return Response(amigos.invitar(request.user, request.data), status=201)
+
+
+class InvitacionView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, invitacion_id):
+        amigos.descartar_invitacion(request.user, invitacion_id)
+        return Response(status=204)

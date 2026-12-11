@@ -8,6 +8,9 @@ import '../../core/network/sesion_usuario.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/friends/amigos_controlador.dart';
+import '../../features/friends/data/amigos_service.dart';
+import '../../features/friends/presentation/amigos_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/music/data/catalogo_service.dart';
 import '../../features/music/presentation/music_screen.dart';
@@ -37,6 +40,8 @@ class _MainShellState extends State<MainShell> {
     late final PartyService _partyService = PartyService.fabrica();
     late final ControladorMiCola _miCola = ControladorMiCola.fabrica();
     late final CatalogoService _catalogo = CatalogoService(Red.instancia.api);
+    late final AmigosControlador _amigos = AmigosControlador(AmigosService.fabrica());
+    StreamSubscription<InvitacionParty>? _invitaciones;
 
     StreamSubscription<void>? _expirada;
     UsuarioSesion? _usuario;
@@ -51,11 +56,39 @@ class _MainShellState extends State<MainShell> {
         _restaurarParty();
         unawaited(_miCola.cargar());
         unawaited(_cargarUsuario());
+        _invitaciones = _amigos.nuevas.listen(_avisarInvitacion);
+        _amigos.iniciar();
+    }
+
+    // Only outside a party: inside one, joining another would need leaving first.
+    void _avisarInvitacion(InvitacionParty invitacion) {
+        if (!mounted || _party != null) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('${invitacion.de} te invitó a ${invitacion.nombreParty}'),
+            duration: const Duration(seconds: 10),
+            action: SnackBarAction(label: 'Unirse', onPressed: () => unawaited(_unirseInvitado(invitacion))),
+        ));
+    }
+
+    Future<void> _unirseInvitado(InvitacionParty invitacion) async {
+        try {
+            await _unirsePorAmigo(invitacion.codigo);
+            await _amigos.descartar(invitacion);
+        } on ApiException catch (e) {
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.mensaje)));
+        }
+    }
+
+    Future<void> _unirsePorAmigo(String codigo) async {
+        await _unirseParty(codigo);
+        if (mounted) _go(2);
     }
 
     @override
     void dispose() {
         _expirada?.cancel();
+        _invitaciones?.cancel();
+        _amigos.dispose();
         _miCola.dispose();
         super.dispose();
     }
@@ -128,10 +161,18 @@ class _MainShellState extends State<MainShell> {
         (section: 'Descubrir', label: 'Inicio', icon: Icons.home_outlined),
         (section: null, label: 'Música', icon: Icons.music_note_outlined),
         (section: 'Tu experiencia', label: 'Party', icon: Icons.group_outlined),
+        (section: null, label: 'Amigos', icon: Icons.people_alt_outlined),
         (section: 'Cuenta', label: 'Perfil', icon: Icons.person_outline),
     ];
 
     void _go(int index) => setState(() => _selectedIndex = index);
+
+    static const _indiceAmigos = 3;
+
+    // The friends tab shows how many requests and invitations wait for an answer.
+    Widget _icono(int indice, IconData icono) => indice != _indiceAmigos
+        ? Icon(icono)
+        : _ConPendientes(amigos: _amigos, child: Icon(icono));
 
     // CU-03: revoking on the server instead of only changing screens, or the refresh token
     // would stay valid for 7 days on this device.
@@ -158,6 +199,8 @@ class _MainShellState extends State<MainShell> {
                     partyCode: _partyCode,
                     onLogout: _logout,
                     usuario: _usuario,
+                    amigos: _amigos,
+                    onAmigos: () => _go(_indiceAmigos),
                 ),
                 Expanded(
                     child: IndexedStack(
@@ -183,6 +226,7 @@ class _MainShellState extends State<MainShell> {
                                 onJoin: _unirseParty,
                                 onLeave: _salirDeParty,
                             ),
+                            AmigosScreen(controlador: _amigos, onUnirse: _unirsePorAmigo, enParty: _party != null),
                             ProfileScreen(usuario: _usuario, onPerfilActualizado: _cargarUsuario),
                         ],
                     ),
@@ -199,8 +243,8 @@ class _MainShellState extends State<MainShell> {
                     selectedIndex: _selectedIndex,
                     onDestinationSelected: _go,
                     destinations: [
-                        for (final item in _items)
-                        NavigationDestination(icon: Icon(item.icon), label: item.label),
+                        for (final (i, item) in _items.indexed)
+                        NavigationDestination(icon: _icono(i, item.icon), label: item.label),
                     ],
                 ),
             );
@@ -210,6 +254,7 @@ class _MainShellState extends State<MainShell> {
             body: Row(
                 children: [
                     _Sidebar(
+                        icono: _icono,
                         items: _items,
                         selectedIndex: _selectedIndex,
                         onSelect: _go,
@@ -225,6 +270,7 @@ class _MainShellState extends State<MainShell> {
 
 class _Sidebar extends StatelessWidget {
     const _Sidebar({
+        required this.icono,
         required this.items,
         required this.selectedIndex,
         required this.onSelect,
@@ -235,6 +281,7 @@ class _Sidebar extends StatelessWidget {
     final UsuarioSesion? usuario;
 
     final List<({String? section, String label, IconData icon})> items;
+    final Widget Function(int indice, IconData icono) icono;
     final int selectedIndex;
     final ValueChanged<int> onSelect;
     final VoidCallback onLogout;
@@ -273,6 +320,7 @@ class _Sidebar extends StatelessWidget {
                     _NavTile(
                     label: items[i].label,
                     icon: items[i].icon,
+                    iconoConAviso: icono(i, items[i].icon),
                     selected: i == selectedIndex,
                     onTap: () => onSelect(i),
                     ),
@@ -289,12 +337,14 @@ class _NavTile extends StatelessWidget {
     const _NavTile({
         required this.label,
         required this.icon,
+        required this.iconoConAviso,
         required this.selected,
         required this.onTap,
     });
 
     final String label;
     final IconData icon;
+    final Widget iconoConAviso;
     final bool selected;
     final VoidCallback onTap;
 
@@ -313,7 +363,7 @@ class _NavTile extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                         child: Row(
                             children: [
-                                Icon(icon, size: 20, color: color),
+                                IconTheme(data: IconThemeData(size: 20, color: color), child: iconoConAviso),
                                 const SizedBox(width: 12),
                                 Expanded(
                                     child: Text(
@@ -414,6 +464,8 @@ class _TopBar extends StatelessWidget {
         required this.title,
         required this.partyCode,
         required this.onLogout,
+        required this.amigos,
+        required this.onAmigos,
         this.usuario,
     });
 
@@ -421,6 +473,8 @@ class _TopBar extends StatelessWidget {
     final String title;
     final String? partyCode;
     final VoidCallback onLogout;
+    final AmigosControlador amigos;
+    final VoidCallback onAmigos;
 
     @override
     Widget build(BuildContext context) {
@@ -482,13 +536,13 @@ class _TopBar extends StatelessWidget {
                         ),
                         const SizedBox(width: 12),
                         IconButton(
-                            tooltip: 'Notificaciones',
-                            onPressed: () {},
+                            tooltip: 'Invitaciones y solicitudes',
+                            onPressed: onAmigos,
                             style: IconButton.styleFrom(
                                 side: const BorderSide(color: AppColors.border),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10),),
                             ),
-                            icon: const Icon(Icons.notifications_none, size: 20),
+                            icon: _ConPendientes(amigos: amigos, child: const Icon(Icons.notifications_none, size: 20)),
                         ),
                         const SizedBox(width: 12),
                         _Avatar(usuario: usuario),
@@ -617,4 +671,22 @@ class _MiniPlayer extends StatelessWidget {
             },
         );
     }
+}
+
+
+class _ConPendientes extends StatelessWidget {
+    const _ConPendientes({required this.amigos, required this.child});
+
+    final AmigosControlador amigos;
+    final Widget child;
+
+    @override
+    Widget build(BuildContext context) => ListenableBuilder(
+        listenable: amigos,
+        builder: (context, _) => Badge(
+            isLabelVisible: amigos.pendientes > 0,
+            label: Text('${amigos.pendientes}'),
+            child: child,
+        ),
+    );
 }
