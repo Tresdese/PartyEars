@@ -4,6 +4,7 @@ import '../../../core/network/sesion_usuario.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common.dart';
 import '../../party/sincronizacion.dart';
+import '../../queue/mi_cola.dart';
 import '../../stats/presentation/estadisticas_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -17,8 +18,7 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   bool _notifications = true;
-  bool _autoplay = true;
-  bool _highQuality = false;
+  bool _autoplay = ReproduccionAutomatica.valor;
   Duration _retraso = RetrasoAudio.valor;
 
   static const _pasoRetraso = Duration(milliseconds: 20);
@@ -109,8 +109,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             widget.usuario?.nombreUsuario ?? '',
             style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 12),
-          const StatusBadge(label: 'Cuenta activa'),
           const SizedBox(height: 20),
           const Divider(height: 1),
           const SizedBox(height: 24),
@@ -183,18 +181,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           _SettingRow(
             title: 'Reproducción automática',
-            description: 'Continuar con la siguiente canción disponible.',
+            description: 'Al terminar una canción de tu cola personal, empezar la siguiente. '
+                'En una party siempre avanza para todos.',
             trailing: _PrefSwitch(
               value: _autoplay,
-              onChanged: (v) => _updatePreference(() => _autoplay = v),
-            ),
-          ),
-          _SettingRow(
-            title: 'Audio en alta calidad',
-            description: 'Preferir calidad alta cuando la conexión lo permita.',
-            trailing: _PrefSwitch(
-              value: _highQuality,
-              onChanged: (v) => _updatePreference(() => _highQuality = v),
+              onChanged: (v) {
+                setState(() => _autoplay = v);
+                ReproduccionAutomatica.guardar(v);
+              },
             ),
           ),
           _SettingRow(
@@ -222,11 +216,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             title: 'Idioma',
             description: 'Idioma principal de la aplicación',
             trailing: _ValuePill(value: 'Español', icon: Icons.language),
-          ),
-          const _SettingRow(
-            title: 'Apariencia',
-            description: 'Tema de la interfaz',
-            trailing: _ValuePill(value: 'Oscuro'),
             last: true,
           ),
         ],

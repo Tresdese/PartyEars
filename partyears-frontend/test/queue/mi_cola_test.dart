@@ -77,6 +77,22 @@ void main() {
         expect(reproductor.llamadas.last, 'pausar');
     });
 
+    test('sin reproducción automática, al terminar deja la siguiente en pausa', () async {
+        ReproduccionAutomatica.valor = false;
+        addTearDown(() => ReproduccionAutomatica.valor = true);
+        await llenar();
+        await controlador.alternar();
+        reproductor.terminadoCtrl.add(null);
+        await pumpEventQueue();
+        expect(controlador.reproduccion.estado, 'pausada');
+        expect(controlador.pendientes, hasLength(1));
+        expect(abiertos, ['recurso-1-original']);
+        // Play opens the next one where it was left.
+        await controlador.alternar();
+        expect(controlador.sonando, isTrue);
+        expect(abiertos.last, 'recurso-2-original');
+    });
+
     test('saltar empieza la siguiente pendiente', () async {
         await llenar();
         await controlador.alternar();
