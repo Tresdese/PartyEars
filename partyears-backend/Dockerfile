@@ -2,9 +2,10 @@
 FROM python:3.14-slim
 
 WORKDIR /app/partyears-backend
-# Exact versions and wheels only: no package can run a setup script while the image builds.
+# Exact versions checked by hash, wheels only: no package can run a setup script while the
+# image builds, and a changed file on PyPI fails the build instead of entering the image.
 COPY partyears-backend/requirements.lock .
-RUN pip install --no-cache-dir --only-binary :all: --no-deps -r requirements.lock
+RUN pip install --no-cache-dir --require-hashes --only-binary :all: --no-deps -r requirements.lock
 
 COPY partyears-backend/ .
 COPY despliegue/servicio.sh /app/despliegue/servicio.sh
