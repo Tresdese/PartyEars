@@ -5,7 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/../partyears-backend"
 
-py=venv/bin/python
+# The venv on the host (systemd); the image's own python in a container (PYTHON=python).
+py=${PYTHON:-venv/bin/python}
 declare -A PUERTOS=([auth]=8001 [music]=8002 [party]=8003 [queue]=8004 [streaming]=8005)
 
 case "$1" in
@@ -40,4 +41,4 @@ fi
 
 # Daphne instead of runserver: runserver is single-purpose for development. 127.0.0.1 instead
 # of 0.0.0.0: the only way in from the network is Caddy's HTTPS (RNF-05).
-exec venv/bin/daphne -b 127.0.0.1 -p "$puerto" config.asgi:application
+exec $py -m daphne -b 127.0.0.1 -p "$puerto" config.asgi:application

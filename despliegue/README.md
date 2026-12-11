@@ -60,6 +60,23 @@ Un `.env` anterior a la `SECRET_KEY` hace que los servicios no arranquen
 hace que queue no llegue a party ni a music por gRPC: regenéralo con ese mismo comando, o
 cambia esas líneas a mano.
 
+## En contenedores
+
+`docker-compose.yml` corre los mismos procesos que las unidades de systemd, un contenedor cada
+uno, a partir de una sola imagen (`partyears-backend/Dockerfile`), y Caddy en el contenedor
+`proxy`. Usan la red del host, así que escuchan en los mismos puertos de `127.0.0.1` y no cambian
+ni `.env` ni el `Caddyfile`. Los secretos no entran a la imagen: `.env`, `claves/` y la carpeta
+de música se montan de solo lectura. Las bases, Redis y RabbitMQ siguen en sus contenedores.
+
+Se usa uno u otro, no los dos: ocupan los mismos puertos.
+
+```bash
+systemctl --user disable --now partyears.target   # detiene también Caddy (PartOf)
+docker compose -f despliegue/docker-compose.yml up -d --build
+docker compose -f despliegue/docker-compose.yml ps
+docker compose -f despliegue/docker-compose.yml logs -f queue
+```
+
 ## Operar
 
 ```bash

@@ -1,0 +1,119 @@
+# Backend in containers (T-22): the same processes as the systemd units, one container each.
+# From the repo root, with partyears-backend/.env written by generar-env.sh:
+#   docker compose -f despliegue/docker-compose.yml up -d --build
+# The databases, Redis and RabbitMQ keep running in their own containers, as before.
+#
+# Host network instead of a bridge: every process keeps listening on 127.0.0.1, the same
+# ports as with systemd, so .env and the Caddyfile do not change and nothing but Caddy's
+# :8443 is reachable from outside (RNF-05).
+x-servicio: &servicio
+  image: partyears-backend
+  # Every service names the same build: compose builds it once and the rest reuse the cache.
+  build:
+    context: ..
+    dockerfile: partyears-backend/Dockerfile
+  network_mode: host
+  restart: always
+  volumes:
+    - ../partyears-backend/.env:/app/partyears-backend/.env:ro
+    - ../partyears-backend/claves:/app/partyears-backend/claves:ro
+    # Same path inside as outside: MUSIC_MEDIA_ROOT in .env points to it.
+    - ${PARTYEARS_MUSICA:-/mnt/datos/partyears/musica}:${PARTYEARS_MUSICA:-/mnt/datos/partyears/musica}:ro
+
+services:
+  auth:
+    <<: *servicio
+    command: ["auth"]
+
+  auth-2:
+    <<: *servicio
+    command: ["auth-2"]
+
+  auth-3:
+    <<: *servicio
+    command: ["auth-3"]
+
+  auth-4:
+    <<: *servicio
+    command: ["auth-4"]
+
+  music:
+    <<: *servicio
+    command: ["music"]
+
+  music-2:
+    <<: *servicio
+    command: ["music-2"]
+
+  music-3:
+    <<: *servicio
+    command: ["music-3"]
+
+  music-4:
+    <<: *servicio
+    command: ["music-4"]
+
+  party:
+    <<: *servicio
+    command: ["party"]
+
+  party-2:
+    <<: *servicio
+    command: ["party-2"]
+
+  party-3:
+    <<: *servicio
+    command: ["party-3"]
+
+  party-4:
+    <<: *servicio
+    command: ["party-4"]
+
+  queue:
+    <<: *servicio
+    command: ["queue"]
+
+  queue-2:
+    <<: *servicio
+    command: ["queue-2"]
+
+  queue-3:
+    <<: *servicio
+    command: ["queue-3"]
+
+  queue-4:
+    <<: *servicio
+    command: ["queue-4"]
+
+  streaming:
+    <<: *servicio
+    command: ["streaming"]
+
+  party-eventos:
+    <<: *servicio
+    command: ["party-eventos"]
+
+  queue-eventos:
+    <<: *servicio
+    command: ["queue-eventos"]
+
+  logs-eventos:
+    <<: *servicio
+    command: ["logs-eventos"]
+
+  party-grpc:
+    <<: *servicio
+    command: ["party-grpc"]
+
+  music-grpc:
+    <<: *servicio
+    command: ["music-grpc"]
+
+  proxy:
+    image: caddy:2
+    network_mode: host
+    restart: always
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The same CA the app ships (assets/partyears-ca.crt): Caddy's data from the host.
+      - ${CADDY_DATOS:-${HOME}/.local/share/caddy}:/data/caddy
