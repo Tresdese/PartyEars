@@ -28,6 +28,11 @@ REST_FRAMEWORK = {
     'DEFAULT_PARSER_CLASSES': ['rest_framework.parsers.JSONParser'],
     'EXCEPTION_HANDLER': 'apps.users.errores.manejar_excepcion',
     'UNAUTHENTICATED_USER': None,
+    # Per client IP, counted in Redis so the limit holds across the four replicas. Generous
+    # enough for a classroom behind one NAT; enough to slow down guessing passwords.
+    'DEFAULT_THROTTLE_RATES': {'login': '20/min', 'registro': '20/hour'},
+    # Caddy puts the client's IP in X-Forwarded-For and discards whatever the client sent.
+    'NUM_PROXIES': 1,
 }
 
 _ruta_privada = os.environ.get('JWT_CLAVE_PRIVADA_ARCHIVO', 'claves-dev/privada.pem')

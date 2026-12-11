@@ -38,6 +38,18 @@ def manejar_excepcion(exc, contexto):
             status=401,
         )
 
+    if isinstance(exc, exceptions.Throttled):
+        segundos = int(exc.wait or 60)
+        return Response(
+            {
+                'codigo': 'DEMASIADOS_INTENTOS',
+                'mensaje': f'Demasiados intentos. Espera {segundos} segundos e inténtalo de nuevo.',
+                'detalles': None,
+            },
+            status=429,
+            headers={'Retry-After': str(segundos)},
+        )
+
     if isinstance(exc, (exceptions.ParseError, exceptions.UnsupportedMediaType)):
         return Response(
             {
