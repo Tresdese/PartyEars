@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/network/api_exception.dart';
 import '../../core/network/red.dart';
@@ -9,6 +10,29 @@ import '../party/data/cola_models.dart';
 import '../player/audio_backend.dart';
 import '../player/reproductor.dart';
 import 'data/mi_cola_service.dart';
+
+/// Si la cola individual pasa sola a la siguiente canción. La party no la usa: ahí avanza para todos.
+class ReproduccionAutomatica {
+    static const _clave = 'partyears.reproduccion_automatica';
+    static bool valor = true;
+
+    static Future<void> cargar() async {
+        try {
+            valor = (await SharedPreferences.getInstance()).getBool(_clave) ?? true;
+        } catch (_) {
+            valor = true;
+        }
+    }
+
+    static Future<void> guardar(bool nuevo) async {
+        valor = nuevo;
+        try {
+            await (await SharedPreferences.getInstance()).setBool(_clave, nuevo);
+        } catch (_) {
+            // Kept for this run only if storage is unavailable.
+        }
+    }
+}
 
 /// Cola individual y su reproducción en este dispositivo (RF-05, CU-25 y CU-26).
 ///
@@ -164,7 +188,12 @@ class ControladorMiCola extends ChangeNotifier {
     Future<void> _alTerminar() => _intentar(() async {
         final elemento = reproduccion.elementoId;
         if (elemento == null) return;
-        await _aplicar(await _servicio.terminada(elemento));
+        var siguiente = await _servicio.terminada(elemento);
+        // Ending is still reported, so the song counts and the queue advances; only the next one waits.
+        if (!ReproduccionAutomatica.valor && siguiente.sonando && siguiente.elementoId != null) {
+            siguiente = await _servicio.reproduccion('pausar', elementoId: siguiente.elementoId);
+        }
+        await _aplicar(siguiente);
     });
 
     /// Lleva el reproductor al estado que confirmó el servidor y refresca la cola.
