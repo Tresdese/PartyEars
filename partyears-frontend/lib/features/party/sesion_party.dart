@@ -434,7 +434,10 @@ class SesionParty extends ChangeNotifier {
             // Waiting for the first clock reading instead of applying right away: a device whose
             // clock is seconds off would start out of sync and jump on the first check.
             await _relojListo.future.timeout(const Duration(seconds: 2), onTimeout: () {});
-            await _aplicarReproduccion(reproduccion);
+            // Forced and reopened: a drop can kill the audio download while the version stays the
+            // same, and a skipped snapshot left the song silent until the next change.
+            sincronizador.reabrir();
+            await _aplicarReproduccion(reproduccion, forzar: true);
         } on ApiException catch (e) {
             _cambiar(() => aviso = e.mensaje);
         }
@@ -458,8 +461,10 @@ class SesionParty extends ChangeNotifier {
         _cargarDetalles();
     }
 
-    Future<void> _aplicarReproduccion(EstadoReproduccion estado) async {
-        if (estado.version <= _reproduccion.version) return;
+    Future<void> _aplicarReproduccion(EstadoReproduccion estado, {bool forzar = false}) async {
+        // Forcing accepts the same version, never an older one: a newer live event may have
+        // arrived while the snapshot was on its way.
+        if (forzar ? estado.version < _reproduccion.version : estado.version <= _reproduccion.version) return;
         _cambiar(() {
             _reproduccion = estado;
             errorAudio = null;
