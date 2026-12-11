@@ -2,6 +2,10 @@
 
 El backend corre en el servidor Xubuntu (`<servidor>` en esta guía). La única entrada desde la
 red es **HTTPS/WSS en `https://<servidor>:8443`** (RNF-05). El puerto 443 lo usa OpenVPN.
+Desde internet se entra por `https://tresdesevpn.ddns.net:8443`: el nombre lo mantiene el DNS
+dinámico de No-IP (el mismo de la VPN) y el módem reenvía el TCP 8443 a `192.168.1.75:8443`.
+Desde la red de la casa o la VPN se usa `https://192.168.1.75:8443`, porque el módem puede no
+regresar hacia dentro el tráfico que va a su propia IP pública.
 
 ```
 cliente ──HTTPS/WSS :8443──> Caddy ──HTTP 127.0.0.1──> auth :8001 :8011 :8021 :8031

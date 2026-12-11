@@ -64,6 +64,8 @@ final _iniciandoSesion = ValueNotifier(false);
 // Release packages only talk https: over plain http the password would travel readable.
 const _servidores = {
   if (!kReleaseMode) 'localhost': 'localhost',
+  'tresdesevpn.ddns.net:8443': 'https://tresdesevpn.ddns.net:8443',
+  // The same server from its own LAN or the VPN: the router may not route its public name back in.
   '192.168.1.75:8443': 'https://192.168.1.75:8443',
 };
 

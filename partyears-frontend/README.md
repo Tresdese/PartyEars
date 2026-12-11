@@ -224,7 +224,7 @@ flutter test integration_test/voz_e2e_test.dart -d linux \
 Cada paquete se genera en su propia plataforma: Windows en Windows, y Linux y Android en Linux (o Android también en Windows). `PARTYEARS_SIMULADO=false` asegura que la app use el servidor real y no el backend falso en memoria de las pruebas, donde las cuentas y canciones desaparecen al cerrarla. `PARTYEARS_HOST` es el servidor con el que abre la app la primera vez; quien la use puede cambiarlo con el botón **⋮** de la esquina de la pantalla de inicio de sesión.
 
 ```bash
-SERVIDOR=https://192.168.1.75:8443
+SERVIDOR=https://tresdesevpn.ddns.net:8443
 
 # Linux: carpeta portable comprimida
 flutter build linux --release --dart-define=PARTYEARS_SIMULADO=false --dart-define=PARTYEARS_HOST=$SERVIDOR
@@ -237,7 +237,7 @@ cp build/app/outputs/flutter-apk/app-release.apk PartyEars-android.apk
 
 ```powershell
 # Windows (PowerShell)
-flutter build windows --release --dart-define=PARTYEARS_SIMULADO=false --dart-define=PARTYEARS_HOST=https://192.168.1.75:8443
+flutter build windows --release --dart-define=PARTYEARS_SIMULADO=false --dart-define=PARTYEARS_HOST=https://tresdesevpn.ddns.net:8443
 Compress-Archive build\windows\x64\runner\Release\* PartyEars-windows-x64.zip
 ```
 
@@ -299,7 +299,7 @@ Al añadir funcionalidades reales, cada módulo podrá incorporar sus propias ca
 
 El backend Django se encuentra en `../partyears-backend/`; sigue **su propio `README.md`** para instalar Python, dependencias, variables de entorno, PostgreSQL y ejecutar el servidor.
 
-La app se conecta al servidor que se elige con el botón **⋮** de la esquina de la pantalla de inicio de sesión (`localhost`, `192.168.1.75:8443` o una dirección personalizada): la IP de una PC de desarrollo (HTTP, un puerto por servicio) o la dirección del servidor desplegado, `https://192.168.1.75:8443` (ver `../despliegue/README.md`). El valor inicial sale de `--dart-define=PARTYEARS_HOST=...`, y si no se da es `localhost`. Con `--dart-define=PARTYEARS_SIMULADO=true` la app usa un backend falso en memoria, sin servidor; lo que se haga ahí (cuentas incluidas) se pierde al cerrarla. Los endpoints están en `../docs/contrato-api.md`.
+La app se conecta al servidor que se elige con el botón **⋮** de la esquina de la pantalla de inicio de sesión (`localhost`, `tresdesevpn.ddns.net:8443`, `192.168.1.75:8443` o una dirección personalizada): la IP de una PC de desarrollo (HTTP, un puerto por servicio) o la dirección del servidor desplegado: `https://tresdesevpn.ddns.net:8443` desde internet y `https://192.168.1.75:8443` desde su red local o la VPN (ver `../despliegue/README.md`). El valor inicial sale de `--dart-define=PARTYEARS_HOST=...`, y si no se da es `localhost`. Con `--dart-define=PARTYEARS_SIMULADO=true` la app usa un backend falso en memoria, sin servidor; lo que se haga ahí (cuentas incluidas) se pierde al cerrarla. Los endpoints están en `../docs/contrato-api.md`.
 
 Ten en cuenta que:
 

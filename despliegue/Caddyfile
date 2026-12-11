@@ -6,9 +6,9 @@
 	auto_https disable_redirects
 }
 
-# The LAN IP instead of a domain: there is none, and VPN clients reach this same address
-# through the 192.168.1.0/24 route that OpenVPN pushes.
-https://192.168.1.75:8443, https://localhost:8443 {
+# The LAN IP for the LAN and the VPN (OpenVPN pushes the 192.168.1.0/24 route), and the
+# dynamic DNS name for the internet: the router forwards 8443 to this machine.
+https://192.168.1.75:8443, https://localhost:8443, https://tresdesevpn.ddns.net:8443 {
 	# Caddy's own CA instead of Let's Encrypt, which only signs public domain names.
 	tls internal
 

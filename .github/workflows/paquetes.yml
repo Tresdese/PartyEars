@@ -11,7 +11,7 @@ on:
 
 env:
   FLUTTER_VERSION: 3.47.9
-  DEFINES: --dart-define=PARTYEARS_SIMULADO=false --dart-define=PARTYEARS_HOST=https://192.168.1.75:8443
+  DEFINES: --dart-define=PARTYEARS_SIMULADO=false --dart-define=PARTYEARS_HOST=https://tresdesevpn.ddns.net:8443
 
 defaults:
   run:
