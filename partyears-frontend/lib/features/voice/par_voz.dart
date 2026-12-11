@@ -15,6 +15,9 @@ abstract class ParVoz {
     /// Candidatos ICE de este lado, para mandarlos en voz.senal.
     set alCandidato(void Function(Map<String, dynamic> candidato) funcion);
 
+    /// true si la conexión falló (sin TURN, algunas redes no se alcanzan); false si conectó.
+    set alCambiarConexion(void Function(bool fallida) funcion);
+
     Future<Map<String, dynamic>> crearOferta();
     Future<Map<String, dynamic>> responder(Map<String, dynamic> oferta);
     Future<void> aplicarRespuesta(Map<String, dynamic> respuesta);
@@ -84,7 +87,11 @@ class ParWebRtc implements ParVoz {
         conexion.onIceCandidate = (c) {
             if (c.candidate != null) par._alCandidato?.call(c.toMap() as Map<String, dynamic>);
         };
-        conexion.onConnectionState = (estado) => par.estado = estado;
+        conexion.onConnectionState = (estado) {
+            par.estado = estado;
+            if (estado == RTCPeerConnectionState.RTCPeerConnectionStateFailed) par._alCambiarConexion?.call(true);
+            if (estado == RTCPeerConnectionState.RTCPeerConnectionStateConnected) par._alCambiarConexion?.call(false);
+        };
         conexion.onTrack = (evento) {
             par._remotas.add(evento.track);
             evento.track.enabled = par._escuchar;
@@ -97,6 +104,7 @@ class ParWebRtc implements ParVoz {
     /// Para diagnóstico y para la prueba de integración.
     RTCPeerConnectionState? estado;
     void Function(Map<String, dynamic>)? _alCandidato;
+    void Function(bool)? _alCambiarConexion;
     final _remotas = <MediaStreamTrack>[];
     bool _escuchar = true;
     bool _hayRemota = false;
@@ -105,6 +113,9 @@ class ParWebRtc implements ParVoz {
 
     @override
     set alCandidato(void Function(Map<String, dynamic>) funcion) => _alCandidato = funcion;
+
+    @override
+    set alCambiarConexion(void Function(bool) funcion) => _alCambiarConexion = funcion;
 
     @override
     Future<Map<String, dynamic>> crearOferta() async {
