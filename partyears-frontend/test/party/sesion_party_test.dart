@@ -71,6 +71,13 @@ void main() {
         expect(abiertos.last, 'r-e1');
     });
 
+    test('al reconectar vuelve a abrir la canción aunque la cola no haya cambiado', () async {
+        // A network drop can kill the audio download; the snapshot keeps the same version.
+        ws.emitir('autenticado');
+        await Future<void>.delayed(const Duration(milliseconds: 2300));
+        expect(abiertos, ['r-e9', 'r-e9']);
+    });
+
     test('descarta un estado más viejo que el que ya tiene', () async {
         ws.emitir('cola.actualizada', datos: colaJson(3, 7));
         await procesar();
