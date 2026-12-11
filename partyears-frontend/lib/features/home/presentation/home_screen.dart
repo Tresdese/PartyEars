@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/network/red.dart';
 import '../../party/data/party_models.dart';
+import '../../stats/data/estadisticas.dart';
+import '../../stats/presentation/estadisticas_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
@@ -11,12 +14,16 @@ class HomeScreen extends StatelessWidget {
     required this.onOpenParty,
     required this.onExploreMusic,
     this.party,
+    this.activa = true,
   });
 
   final String? partyCode;
   final PartyActual? party;
   final VoidCallback onOpenParty;
   final VoidCallback onExploreMusic;
+
+  /// Whether the Home tab is showing: the listening summary reloads each time it comes back.
+  final bool activa;
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +46,10 @@ class HomeScreen extends StatelessWidget {
           onOpenParty: onOpenParty,
           onExploreMusic: onExploreMusic,
         ),
+        const SizedBox(height: 40),
+        const Text('Tu escucha', style: _sectionStyle),
+        const SizedBox(height: 16),
+        _ResumenEscucha(compact: compact, activa: activa),
         if (party != null) ...[
           const SizedBox(height: 40),
           const Text('Un vistazo rápido', style: _sectionStyle),
@@ -163,11 +174,13 @@ class _HeroBanner extends StatelessWidget {
                   child: Text(
                     inParty
                         ? 'Crea una party, invita a tus amigos y escuchen las '
-                            'mismas canciones en tiempo real.'
+                              'mismas canciones en tiempo real.'
                         : 'Crea una sala e invita a tus amigos con un código, '
-                            'o ingresa con el código que te compartieron.',
-                    style:
-                        const TextStyle(color: Color(0xFFD0CDE0), height: 1.4),
+                              'o ingresa con el código que te compartieron.',
+                    style: const TextStyle(
+                      color: Color(0xFFD0CDE0),
+                      height: 1.4,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -191,7 +204,9 @@ class _HeroBanner extends StatelessWidget {
                       style: TextButton.styleFrom(
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 18),
+                          horizontal: 16,
+                          vertical: 18,
+                        ),
                       ),
                       child: const Text('Explorar música'),
                     ),
@@ -278,6 +293,111 @@ class _StatCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Canciones de hoy y del mes (P-09); tocarla abre las estadísticas completas.
+class _ResumenEscucha extends StatefulWidget {
+  const _ResumenEscucha({required this.compact, required this.activa});
+
+  final bool compact;
+  final bool activa;
+
+  @override
+  State<_ResumenEscucha> createState() => _ResumenEscuchaState();
+}
+
+class _ResumenEscuchaState extends State<_ResumenEscucha> {
+  Estadisticas? _datos;
+  bool _fallo = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargar();
+  }
+
+  @override
+  void didUpdateWidget(_ResumenEscucha anterior) {
+    super.didUpdateWidget(anterior);
+    if (widget.activa && !anterior.activa) _cargar();
+  }
+
+  Future<void> _cargar() async {
+    try {
+      final datos = await EstadisticasService(Red.instancia.api).consultar();
+      if (mounted) {
+        setState(() {
+          _datos = datos;
+          _fallo = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _fallo = true);
+    }
+  }
+
+  Future<void> _abrir() async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const EstadisticasScreen()));
+    _cargar();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final datos = _datos;
+    if (datos == null) {
+      return _fallo
+          ? Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const Text(
+                  'No fue posible cargar tus estadísticas',
+                  style: TextStyle(color: AppColors.muted),
+                ),
+                TextButton(onPressed: _cargar, child: const Text('Reintentar')),
+              ],
+            )
+          : const SizedBox(
+              height: 40,
+              child: Center(child: CircularProgressIndicator()),
+            );
+    }
+    final cards = [
+      _StatCard(
+        icon: Icons.today_outlined,
+        value: datos.hoy.canciones,
+        label: 'Canciones hoy',
+      ),
+      _StatCard(
+        icon: Icons.calendar_month_outlined,
+        value: datos.mes.canciones,
+        label: 'Canciones este mes',
+      ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.compact)
+          for (final card in cards)
+            Padding(padding: const EdgeInsets.only(bottom: 12), child: card)
+        else
+          Row(
+            children: [
+              for (var i = 0; i < cards.length; i++) ...[
+                if (i > 0) const SizedBox(width: 18),
+                Expanded(child: cards[i]),
+              ],
+            ],
+          ),
+        TextButton.icon(
+          onPressed: _abrir,
+          icon: const Icon(Icons.bar_chart),
+          label: const Text('Ver tus estadísticas'),
+        ),
+      ],
     );
   }
 }

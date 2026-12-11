@@ -10,6 +10,8 @@ package partyears.interno;
 service Party {
     // Contrato 4.3: la party vista por el dueño del token (queue y streaming validan con ella).
     rpc ConsultarParty(ConsultaParty) returns (EstadoParty);
+    // Contrato 5.4: cuándo entró y salió el dueño del token de cada party (estadísticas).
+    rpc ConsultarParticipaciones(ConsultaParticipaciones) returns (Participaciones);
 }
 
 service Music {
@@ -42,6 +44,21 @@ message EstadoParty {
     repeated Miembro miembros = 8;
 }
 
+message ConsultaParticipaciones {
+    // ISO 8601; solo las que seguían abiertas en ese momento o empezaron después.
+    string desde = 1;
+}
+
+message Participacion {
+    string party_id = 1;
+    string entrada_en = 2;
+    optional string salida_en = 3;
+}
+
+message Participaciones {
+    repeated Participacion participaciones = 1;
+}
+
 message ConsultaRecurso {
     string recurso_audio_id = 1;
 }
@@ -50,4 +67,6 @@ message Recurso {
     string recurso_audio_id = 1;
     bool disponible = 2;
     int64 duracion_ms = 3;
+    string titulo = 4;
+    repeated string artistas = 5;
 }

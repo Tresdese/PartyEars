@@ -1,5 +1,6 @@
 import grpc
 from django.conf import settings
+from django.utils.dateparse import parse_datetime
 
 from apps.interno import partyears_pb2 as pb
 from apps.interno import partyears_pb2_grpc as pb_grpc
@@ -42,3 +43,21 @@ def consultar_party(token, party_id):
             'orden_ingreso': m.orden_ingreso if m.HasField('orden_ingreso') else None,
         } for m in party.miembros],
     }
+
+
+def consultar_participaciones(token, desde):
+    """Entradas y salidas del dueño del token en cada party desde esa fecha (contrato 5.4)."""
+    try:
+        respuesta = llamar(
+            pb_grpc.PartyStub(canal(settings.PARTY_GRPC)).ConsultarParticipaciones,
+            pb.ConsultaParticipaciones(desde=desde.isoformat()), token)
+    except grpc.RpcError as error:
+        contrato = error_del_contrato(error)
+        if contrato is None or contrato[0] not in ERRORES_DE_PARTY:
+            raise no_disponible('tus parties')
+        raise ErrorApi(*contrato)
+    return [{
+        'party_id': p.party_id,
+        'entrada_en': parse_datetime(p.entrada_en),
+        'salida_en': parse_datetime(p.salida_en) if p.HasField('salida_en') else None,
+    } for p in respuesta.participaciones]

@@ -32,3 +32,15 @@ def exigir_audio_disponible(token, recurso_audio_id):
 def duracion_recurso(token, recurso_audio_id):
     """Duración en ms del recurso de audio según music."""
     return _consultar_recurso(token, recurso_audio_id).duracion_ms
+
+
+def recurso_para_estadisticas(token, recurso_audio_id):
+    """Título, artistas y duración del recurso (contrato 5.4); None si music ya no lo tiene."""
+    try:
+        recurso = _consultar_recurso(token, recurso_audio_id)
+    except ErrorApi as error:
+        if error.codigo == 'AUDIO_NO_DISPONIBLE':
+            return None
+        raise
+    return {'titulo': recurso.titulo, 'artistas': list(recurso.artistas),
+            'duracion_ms': recurso.duracion_ms}

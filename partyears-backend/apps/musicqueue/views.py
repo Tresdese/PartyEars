@@ -6,6 +6,7 @@ from rest_framework.views import APIView
 from apps.parties.errores import datos_invalidos
 from .cliente_music import duracion_recurso, exigir_audio_disponible
 from .cliente_party import consultar_party
+from .estadisticas import estadisticas
 from .servicios import (OPERACION_AGREGAR, OPERACION_REORDENAR, OPERACION_REPRODUCCION,
                         OPERACION_RETIRAR, OPERACION_TERMINADA, agregar_a_mi_cola,
                         agregar_elemento, cambiar_mi_reproduccion, cambiar_reproduccion,
@@ -211,3 +212,10 @@ class MiTerminadaView(APIView):
         clave = leer_clave_idempotencia(request.headers.get('Idempotency-Key'))
         estado, codigo_http = terminar_en_mi_cola(request.user.id, elemento_id, clave)
         return Response(estado, status=codigo_http)
+
+
+class EstadisticasView(APIView):
+    """GET /api/v1/queue/estadisticas (contrato 5.4). Siempre las del dueño del token."""
+
+    def get(self, request):
+        return Response(estadisticas(request.auth, request.user.id))
