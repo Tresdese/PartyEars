@@ -76,7 +76,9 @@ Se usa uno u otro, no los dos: ocupan los mismos puertos.
 
 La imagen instala las versiones exactas de `partyears-backend/requirements.lock`. Después de
 cambiar `requirements.txt`, se regenera con las versiones del venv ya probado:
-`venv/bin/pip freeze`, solo con los paquetes que pide `requirements.txt` y sus dependencias.
+`venv/bin/pip freeze`, solo con los paquetes que pide `requirements.txt` y sus dependencias, y el
+`sha256` de la rueda de cada uno para Linux x86_64 y Python 3.14 (`pip download --only-binary
+:all: --no-deps` y `sha256sum`).
 
 ```bash
 systemctl --user disable --now partyears.target   # detiene también Caddy (PartOf)
