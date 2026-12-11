@@ -61,9 +61,15 @@ class MicrofonoWebRtc implements Microfono {
 class ParWebRtc implements ParVoz {
     ParWebRtc._(this._conexion);
 
-    /// Sin STUN ni TURN (contrato 6.1): basta con las direcciones de la LAN o de la VPN.
+    /// STUN público, sin TURN (contrato 6.1): en la LAN bastan las direcciones locales; entre redes
+    /// distintas STUN da la dirección pública de cada uno.
+    // shortcut: no TURN, so two clients behind symmetric NATs (some mobile carriers) get no voice;
+    // run coturn on the server if that matters.
     static Future<ParWebRtc> crear(MicrofonoWebRtc microfono) async {
-        final conexion = await createPeerConnection({'iceServers': <Map<String, dynamic>>[], 'sdpSemantics': 'unified-plan'});
+        final conexion = await createPeerConnection({
+            'iceServers': [{'urls': 'stun:stun.l.google.com:19302'}],
+            'sdpSemantics': 'unified-plan',
+        });
         final par = ParWebRtc._(conexion);
         final flujo = microfono.flujo;
         if (flujo != null) {

@@ -16,7 +16,7 @@ umask 077
 cat > "$raiz/partyears-backend/.env" <<EOF
 SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')
 DB_HOST=127.0.0.1
-ALLOWED_HOSTS=192.168.1.75
+ALLOWED_HOSTS=192.168.1.75,tresdesevpn.ddns.net
 
 AUTH_DB_PORT=5441
 MUSIC_DB_PORT=5442
