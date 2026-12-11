@@ -520,6 +520,38 @@ Lo aceptan el anfitrión en cualquier momento y cualquier otro miembro conectado
 
 Errores: `409 CANCION_EN_CURSO` (todavía no llega al final), `409 PARTICIPANTE_NO_CONECTADO`, `410 AUDIO_NO_DISPONIBLE` (`music` ya no tiene el recurso) y `503 SERVICIO_NO_DISPONIBLE` (`music` no respondió). Los tres últimos solo para quien no es anfitrión.
 
+
+### 5.4 Estadísticas de escucha (Darlington, RF-37, CU-29)
+
+#### `GET /api/v1/queue/estadisticas`
+
+Las del dueño del token; no hay forma de pedir las de otro usuario. Solo lectura: no cambia colas, parties ni historial.
+
+```json
+{
+  "zona_horaria": "America/Mexico_City",
+  "hoy": { "canciones": 12, "minutos": 41 },
+  "mes": { "canciones": 140, "minutos": 480 },
+  "por_dia": [ { "fecha": "2026-11-11", "canciones": 3 } ],
+  "top_canciones": [
+    { "recurso_audio_id": "uuid", "titulo": "Locos", "artistas": ["León Larregui"], "veces": 9 }
+  ],
+  "top_artistas": [ { "nombre": "León Larregui", "veces": 14 } ]
+}
+```
+
+Reglas:
+
+- **Qué cuenta como escuchada.** Un elemento con estado `reproducida`, o `omitida` si la posición al saltarla llegó al menos al 50 % de `duracion_ms` (3.2). Las demás `omitida`, las `retiradas` y la canción que sigue sonando no cuentan.
+- **De dónde salen.** La cola individual del usuario y las colas de las parties donde participó. En una party solo cuenta si el usuario era miembro durante al menos la mitad del tiempo que sonó la canción; sus entradas y salidas las da `party` por gRPC (ver 8).
+- **Días.** Se agrupan con la hora de México (`America/Mexico_City`) según el momento en que terminó la canción (`fin_en`). `hoy` es el día en curso; `mes`, desde el día 1 del mes en curso.
+- **`minutos`**: lo que sonó de cada canción contada (completa si terminó, hasta la posición del salto si se omitió), redondeado hacia abajo.
+- **`por_dia`**: los últimos 30 días, de más antiguo a más reciente, incluidos los días en cero.
+- **`top_canciones`**: hasta 5 del mes, de más a menos veces; en empate, la escuchada más recientemente primero. **`top_artistas`**: hasta 3 del mes; una canción con dos artistas suma para los dos.
+- Una canción que ya no está en el catálogo se cuenta, con `titulo` `null` y `artistas` vacío.
+
+Errores: `503 SERVICIO_NO_DISPONIBLE` si `party` o `music` no responden; no se devuelven cifras parciales.
+
 ---
 
 ## 6. streaming (Darlington, RF-27 a RF-29)
@@ -702,7 +734,7 @@ En `voz.senal` el cliente manda `para`; el servidor agrega `de` y solo lo reenv�
 ## 8. Fuera de este contrato
 
 - Eventos entre servicios por RabbitMQ (`party.eventos`, `queue.eventos`): contrato interno del backend; ver `DECISIONES.md` en el servidor.
-- Consultas síncronas entre servicios por gRPC (`queue` y `streaming` a `party`, `queue` a `music`): la interfaz es `partyears-backend/apps/interno/partyears.proto`; puertos, autenticación y errores en `DECISIONES.md`. Devuelven los mismos datos y errores que 3.2 y 4.3, así que lo que ve el cliente no cambia.
+- Consultas síncronas entre servicios por gRPC (`queue` y `streaming` a `party`, `queue` a `music`; para 5.4, `queue` pide a `party` las participaciones del usuario y a `music` el título y los artistas del recurso): la interfaz es `partyears-backend/apps/interno/partyears.proto`; puertos, autenticación y errores en `DECISIONES.md`. Devuelven los mismos datos y errores que 3.2 y 4.3, así que lo que ve el cliente no cambia.
 - `logs` (RF-34): sin API para el cliente.
 - Archivo técnico del chat (RF-33): proceso interno de `party`.
 

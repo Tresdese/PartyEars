@@ -41,6 +41,11 @@ class PartyStub:
                 request_serializer=apps_dot_interno_dot_partyears__pb2.ConsultaParty.SerializeToString,
                 response_deserializer=apps_dot_interno_dot_partyears__pb2.EstadoParty.FromString,
                 _registered_method=True)
+        self.ConsultarParticipaciones = channel.unary_unary(
+                '/partyears.interno.Party/ConsultarParticipaciones',
+                request_serializer=apps_dot_interno_dot_partyears__pb2.ConsultaParticipaciones.SerializeToString,
+                response_deserializer=apps_dot_interno_dot_partyears__pb2.Participaciones.FromString,
+                _registered_method=True)
 
 
 class PartyServicer:
@@ -55,6 +60,13 @@ class PartyServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ConsultarParticipaciones(self, request, context):
+        """Contrato 5.4: cuándo entró y salió el dueño del token de cada party (estadísticas).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_PartyServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -62,6 +74,11 @@ def add_PartyServicer_to_server(servicer, server):
                     servicer.ConsultarParty,
                     request_deserializer=apps_dot_interno_dot_partyears__pb2.ConsultaParty.FromString,
                     response_serializer=apps_dot_interno_dot_partyears__pb2.EstadoParty.SerializeToString,
+            ),
+            'ConsultarParticipaciones': grpc.unary_unary_rpc_method_handler(
+                    servicer.ConsultarParticipaciones,
+                    request_deserializer=apps_dot_interno_dot_partyears__pb2.ConsultaParticipaciones.FromString,
+                    response_serializer=apps_dot_interno_dot_partyears__pb2.Participaciones.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -93,6 +110,33 @@ class Party:
             '/partyears.interno.Party/ConsultarParty',
             apps_dot_interno_dot_partyears__pb2.ConsultaParty.SerializeToString,
             apps_dot_interno_dot_partyears__pb2.EstadoParty.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ConsultarParticipaciones(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/partyears.interno.Party/ConsultarParticipaciones',
+            apps_dot_interno_dot_partyears__pb2.ConsultaParticipaciones.SerializeToString,
+            apps_dot_interno_dot_partyears__pb2.Participaciones.FromString,
             options,
             channel_credentials,
             insecure,

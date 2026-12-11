@@ -168,6 +168,7 @@ class _MainShellState extends State<MainShell> {
                                 party: _party,
                                 onOpenParty: () => _go(2),
                                 onExploreMusic: () => _go(1),
+                                activa: _selectedIndex == 0,
                             ),
                             MusicScreen(
                                 inParty: _party != null,

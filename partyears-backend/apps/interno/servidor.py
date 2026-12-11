@@ -67,6 +67,25 @@ class PartyServicer(pb_grpc.PartyServicer):
                 miembros=[pb.Miembro(**miembro) for miembro in party['miembros']])
         return _atender(context, consultar)
 
+    def ConsultarParticipaciones(self, request, context):
+        from django.db.models import Q
+        from django.utils.dateparse import parse_datetime
+
+        from apps.parties.models import ParticipacionParty
+        from apps.parties.servicios import fecha_iso
+
+        def consultar(usuario):
+            desde = parse_datetime(request.desde)
+            if desde is None:
+                raise ValueError(request.desde)
+            participaciones = ParticipacionParty.objects.filter(
+                Q(salida_en__isnull=True) | Q(salida_en__gte=desde), usuario_id=usuario.id)
+            return pb.Participaciones(participaciones=[
+                pb.Participacion(party_id=str(p.party_id), entrada_en=fecha_iso(p.entrada_en),
+                                 salida_en=fecha_iso(p.salida_en))
+                for p in participaciones])
+        return _atender(context, consultar)
+
 
 class MusicServicer(pb_grpc.MusicServicer):
 
@@ -77,7 +96,9 @@ class MusicServicer(pb_grpc.MusicServicer):
             recurso = obtener_detalle_recurso(uuid.UUID(request.recurso_audio_id))
             return pb.Recurso(recurso_audio_id=recurso['recurso_audio_id'],
                               disponible=recurso['disponible'],
-                              duracion_ms=recurso['duracion_ms'])
+                              duracion_ms=recurso['duracion_ms'],
+                              titulo=recurso['cancion']['titulo'],
+                              artistas=[a['nombre'] for a in recurso['cancion']['artistas']])
         return _atender(context, consultar)
 
 
