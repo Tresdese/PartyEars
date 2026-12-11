@@ -86,6 +86,7 @@ Códigos HTTP:
 | 404 | No existe | `NO_ENCONTRADO`, `CODIGO_INVALIDO` |
 | 409 | Choca con el estado actual | `VERSION_OBSOLETA`, `PARTY_LLENA`, `YA_EN_OTRA_PARTY`, `IDEMPOTENCIA_CONFLICTO`, `ELEMENTO_NO_ACTUAL`, `ELEMENTO_NO_PENDIENTE`, `REPRODUCCION_EN_CURSO`, `CANCION_EN_CURSO`, `COLA_VACIA`, `PARTICIPANTE_NO_CONECTADO`, `DUPLICADO`, `FUERA_DEL_CANAL` |
 | 410 | Ya no está disponible | `PARTY_FINALIZADA`, `CODIGO_EXPIRADO`, `AUDIO_NO_DISPONIBLE` |
+| 429 | Demasiadas peticiones desde la misma IP (login: 20 por minuto; registro: 20 por hora), con `Retry-After` en segundos | `DEMASIADOS_INTENTOS` |
 | 503 | Un servicio del que depende no responde | `SERVICIO_NO_DISPONIBLE` |
 
 Cada sección lista los códigos propios de sus operaciones.

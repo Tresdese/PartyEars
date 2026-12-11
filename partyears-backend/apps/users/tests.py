@@ -4,9 +4,13 @@ from datetime import timedelta
 import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from unittest import mock
+
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
+from rest_framework.throttling import ScopedRateThrottle
 
 from apps.users.models import Sesion, Usuario
 from apps.users.revocacion import esta_revocada
@@ -38,6 +42,7 @@ class AuthEndpointsTests(TestCase):
     URL_USUARIOS = '/api/v1/auth/usuarios'
 
     def setUp(self):
+        cache.clear()  # the attempt limit counts in the cache; each test starts from zero
         self.cliente = APIClient()
         self.datos_validos = {
             'nombre_usuario': 'axel_dev',
@@ -242,3 +247,37 @@ class AuthEndpointsTests(TestCase):
             self.assertNotIn('correo', item)
             self.assertIn('id', item)
             self.assertIn('nombre_usuario', item)
+
+
+class LimiteDeIntentosTests(TestCase):
+    """Login y registro limitados por IP (contrato 1.4, 429)."""
+
+    def setUp(self):
+        cache.clear()
+        limites = mock.patch.object(ScopedRateThrottle, 'THROTTLE_RATES', {'login': '3/min', 'registro': '2/hour'})
+        limites.start()
+        self.addCleanup(limites.stop)
+
+    def _login(self, ip):
+        # Caddy writes the client's IP in X-Forwarded-For (NUM_PROXIES = 1).
+        return APIClient().post('/api/v1/auth/login', {'correo': 'x@partyears.test', 'contrasena': 'equivocada1'},
+                                format='json', HTTP_X_FORWARDED_FOR=ip)
+
+    def test_login_se_corta_tras_el_limite_y_solo_para_esa_ip(self):
+        for _ in range(3):
+            self.assertEqual(self._login('203.0.113.7').status_code, 401)
+        bloqueada = self._login('203.0.113.7')
+        self.assertEqual(bloqueada.status_code, 429)
+        self.assertEqual(bloqueada.json()['codigo'], 'DEMASIADOS_INTENTOS')
+        self.assertGreater(int(bloqueada['Retry-After']), 0)
+        self.assertEqual(self._login('198.51.100.4').status_code, 401)
+
+    def test_registro_se_corta_tras_el_limite(self):
+        def registrar(n):
+            return APIClient().post('/api/v1/auth/registro', {
+                'nombre_usuario': f'usuario{n}', 'correo': f'u{n}@partyears.test',
+                'contrasena': 'segura12345', 'confirmacion': 'segura12345'},
+                format='json', HTTP_X_FORWARDED_FOR='203.0.113.9')
+        self.assertEqual(registrar(1).status_code, 201)
+        self.assertEqual(registrar(2).status_code, 201)
+        self.assertEqual(registrar(3).status_code, 429)
