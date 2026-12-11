@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import '../../../core/network/ws_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common.dart';
+import '../../friends/presentation/amigos_screen.dart';
 import '../../voice/presentation/voice_screen.dart';
+import '../data/party_service.dart';
 import '../data/party_models.dart';
 import '../sesion_party.dart';
 import 'agregar_cancion_screen.dart';
@@ -28,6 +30,9 @@ class _PartyEnCursoState extends State<PartyEnCurso> {
     late final SesionParty _sesion = SesionParty.fabrica(widget.party);
 
     bool _saliendo = false;
+
+    // The code this device entered with (members get none from the server, contract 4).
+    String? get _codigo => PartyService.codigosDeIngreso[_sesion.party.id] ?? _sesion.party.codigo;
 
     @override
     void initState() {
@@ -220,6 +225,13 @@ class _PartyEnCursoState extends State<PartyEnCurso> {
                         spacing: 12,
                         runSpacing: 12,
                         children: [
+                            if (_codigo != null)
+                                FilledButton.icon(
+                                    onPressed: () => mostrarInvitarAmigos(context, partyId: _sesion.party.id, codigo: _codigo!,
+                                                                          nombreParty: _sesion.party.nombre),
+                                    icon: const Icon(Icons.person_add_alt),
+                                    label: const Text('Invitar amigos'),
+                                ),
                             OutlinedButton.icon(
                                 onPressed: _salir,
                                 icon: const Icon(Icons.exit_to_app),

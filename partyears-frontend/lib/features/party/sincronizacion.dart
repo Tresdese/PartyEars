@@ -110,6 +110,9 @@ class Sincronizador {
 
     EstadoReproduccion get estado => _estado;
 
+    /// La próxima vez que se aplique un estado, abre el audio otra vez aunque sea la misma canción.
+    void reabrir() => _elementoAbierto = null;
+
     Future<void> aplicar(EstadoReproduccion estado) async {
         _estado = estado;
         final generacion = ++_generacion;

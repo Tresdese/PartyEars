@@ -189,7 +189,38 @@ Autenticado.
 
 Autenticado. Devuelve nombres públicos para mostrar participantes y autores: `{"resultados": [{"id": "uuid", "nombre_usuario": "axel"}]}`. Nunca devuelve correos.
 
-Decidido (T-04): `party` guarda una copia del `nombre_usuario` del token cuando alguien crea la party o se une (`miembro_party.nombre_usuario`). Así los miembros (4) y los autores del chat (4.6) llevan su nombre sin consultar a `auth`. Los nombres de usuario no se pueden cambiar, así que la copia no se desactualiza. Este endpoint queda para mostrar a quien no está en la party.
+Decidido (T-04): `party` guarda una copia del `nombre_usuario` del token cuando alguien crea la party o se une (`miembro_party.nombre_usuario`). Así los miembros (4) y los autores del chat (4.6) llevan su nombre sin consultar a `auth`. Los nombres de usuario no se pueden cambiar (tampoco en 2.6), así que la copia no se desactualiza. Este endpoint queda para mostrar a quien no está en la party.
+
+### 2.6 `GET` y `PATCH /api/v1/auth/perfil`
+
+Autenticado. `GET` devuelve `{"id", "nombre_usuario", "correo", "creado_en"}` de quien llama.
+
+`PATCH` cambia el correo, la contraseña o ambos. `contrasena_actual` es obligatoria siempre; los demás campos son opcionales. El nombre de usuario no cambia (2.5): si viene, se ignora.
+
+```json
+{ "contrasena_actual": "...", "correo": "nuevo@correo.mx",
+  "contrasena_nueva": "minimo10car", "confirmacion": "minimo10car" }
+```
+
+`200` con el perfil actualizado. Errores: `400 DATOS_INVALIDOS` (mismas reglas que 2.1), `401 CREDENCIALES_INVALIDAS` (contraseña actual incorrecta), `409 DUPLICADO` (correo de otra cuenta), `429 DEMASIADOS_INTENTOS` (20 por hora por cuenta, 1.4).
+
+Cambiar la contraseña cierra todas las demás sesiones de la cuenta (1.3) y conserva la actual.
+
+### 2.7 Amigos e invitaciones a parties
+
+Pedido del profesor (sin RF en el SRS todavía): invitar a una party sin pasar el código a mano. Todo es autenticado. Una amistad es una sola fila por par, sin importar quién la pidió.
+
+| Operación | Respuesta |
+|---|---|
+| `GET /amigos` | `{"amigos": [...], "recibidas": [...], "enviadas": [...]}`; cada entrada es `{"amistad_id", "usuario": {"id", "nombre_usuario"}}` |
+| `POST /amigos` `{"nombre_usuario"}` | 201 `{"amistad_id", "estado": "pendiente", "usuario"}`. Si la otra persona ya me había pedido, la acepta: 200 con `"estado": "aceptada"`. Errores: 404 `NO_ENCONTRADO`, 400 a mí mismo, 409 `SOLICITUD_EXISTENTE` o `YA_SON_AMIGOS` |
+| `POST /amigos/{amistad_id}/aceptar` | 200. Solo el destinatario de una solicitud pendiente; si no, 404 |
+| `DELETE /amigos/{amistad_id}` | 204. Rechaza, cancela o elimina; cualquiera de los dos |
+| `POST /invitaciones` `{"para", "party_id", "codigo", "nombre_party"}` | 201 `{"id"}`. Solo a amigos aceptados (403 `NO_SON_AMIGOS`). Invitar otra vez a la misma party la reemplaza |
+| `GET /invitaciones` | `{"resultados": [{"id", "de", "party_id", "codigo", "nombre_party", "creada_en"}]}`, solo las de las últimas 12 h |
+| `DELETE /invitaciones/{id}` | 204. Solo quien la recibió |
+
+`auth` no consulta a `party`: el código no se valida al invitar. Quien recibe la invitación entra con `POST /parties/unirse` (4.2), que sí lo valida. Las invitaciones llegan por consulta periódica del cliente cada 15 s, no por WebSocket ni notificaciones push.
 
 ---
 
