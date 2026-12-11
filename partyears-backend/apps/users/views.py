@@ -5,7 +5,9 @@ from rest_framework.views import APIView
 
 from . import amigos
 from .servicios import (
+    actualizar_perfil,
     cerrar_sesion,
+    consultar_perfil,
     consultar_usuarios_por_ids,
     iniciar_sesion,
     registrar_usuario,
@@ -55,6 +57,22 @@ class UsuariosView(APIView):
     def get(self, request):
         resultados = consultar_usuarios_por_ids(request.query_params.get('ids', ''))
         return Response({'resultados': resultados}, status=200)
+
+
+class PerfilView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'perfil'
+
+    def get_throttles(self):
+        # Only PATCH checks the current password, so only it can be used to guess it.
+        return super().get_throttles() if self.request.method == 'PATCH' else []
+
+    def get(self, request):
+        return Response(consultar_perfil(request.user), status=200)
+
+    def patch(self, request):
+        return Response(actualizar_perfil(request.user, request.data), status=200)
 
 
 class AmigosView(APIView):

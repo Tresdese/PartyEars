@@ -30,7 +30,7 @@ REST_FRAMEWORK = {
     'UNAUTHENTICATED_USER': None,
     # Per client IP, counted in Redis so the limit holds across the four replicas. Generous
     # enough for a classroom behind one NAT; enough to slow down guessing passwords.
-    'DEFAULT_THROTTLE_RATES': {'login': '20/min', 'registro': '20/hour'},
+    'DEFAULT_THROTTLE_RATES': {'login': '20/min', 'registro': '20/hour', 'perfil': '20/hour'},
     # Caddy puts the client's IP in X-Forwarded-For and discards whatever the client sent.
     'NUM_PROXIES': 1,
 }

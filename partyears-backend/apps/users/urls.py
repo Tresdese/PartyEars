@@ -1,7 +1,7 @@
 from django.urls import path
 
 from .views import (AceptarAmistadView, AmigosView, AmistadView, InvitacionesView, InvitacionView, LoginView,
-                    LogoutView, RegistroView, RenovarView, UsuariosView)
+                    LogoutView, PerfilView, RegistroView, RenovarView, UsuariosView)
 
 urlpatterns = [
     path('api/v1/auth/registro', RegistroView.as_view()),
@@ -9,6 +9,7 @@ urlpatterns = [
     path('api/v1/auth/renovar', RenovarView.as_view()),
     path('api/v1/auth/logout', LogoutView.as_view()),
     path('api/v1/auth/usuarios', UsuariosView.as_view()),
+    path('api/v1/auth/perfil', PerfilView.as_view()),
     path('api/v1/auth/amigos', AmigosView.as_view()),
     path('api/v1/auth/amigos/<str:amistad_id>', AmistadView.as_view()),
     path('api/v1/auth/amigos/<str:amistad_id>/aceptar', AceptarAmistadView.as_view()),

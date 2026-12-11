@@ -227,7 +227,7 @@ class _MainShellState extends State<MainShell> {
                                 onLeave: _salirDeParty,
                             ),
                             AmigosScreen(controlador: _amigos, onUnirse: _unirsePorAmigo, enParty: _party != null),
-                            ProfileScreen(usuario: _usuario),
+                            ProfileScreen(usuario: _usuario, onPerfilActualizado: _cargarUsuario),
                         ],
                     ),
                 ),
