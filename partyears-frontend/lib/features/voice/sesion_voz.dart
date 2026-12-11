@@ -53,6 +53,8 @@ class SesionVoz extends ChangeNotifier {
     /// usuario_id -> publicando, sin incluirme.
     final participantes = <String, bool>{};
     final restricciones = <RestriccionVoz>[];
+    /// Personas con las que no se pudo conectar el audio: siguen en la sala, pero no se oyen.
+    final sinConexion = <String>{};
     final _pares = <String, ParVoz>{};
     final _suscripciones = <StreamSubscription<Object?>>[];
     bool _cerrada = false;
@@ -119,6 +121,11 @@ class SesionVoz extends ChangeNotifier {
         final par = await crearPar();
         par.alCandidato = (c) => _enviar({'para': otro, 'candidato': c});
         par.escuchar = restriccionDe(otro, 'silencio') == null;
+        par.alCambiarConexion = (fallida) {
+            // A late callback from a connection already closed must not mark its replacement.
+            if (_pares[otro] != par) return;
+            _cambiar(() => fallida ? sinConexion.add(otro) : sinConexion.remove(otro));
+        };
         _pares[otro] = par;
         return par;
     }
@@ -136,7 +143,7 @@ class SesionVoz extends ChangeNotifier {
                 if (quien == usuarioId) {
                     await _quedarFuera(null);
                 } else if (quien != null) {
-                    await _pares.remove(quien)?.cerrar();
+                    await _quitarPar(quien);
                     _cambiar(() => participantes.remove(quien));
                 }
             case 'voz.publicando':
@@ -174,7 +181,7 @@ class SesionVoz extends ChangeNotifier {
         if (restriccion.tipo == 'silencio') {
             _pares[quien]?.escuchar = !activa;
         } else if (activa) {
-            await _pares.remove(quien)?.cerrar();
+            await _quitarPar(quien);
             _cambiar(() => participantes.remove(quien));
         }
     }
@@ -280,9 +287,15 @@ class SesionVoz extends ChangeNotifier {
         });
     }
 
+    Future<void> _quitarPar(String otro) async {
+        sinConexion.remove(otro);
+        await _pares.remove(otro)?.cerrar();
+    }
+
     Future<void> _cerrarPares() async {
         final pares = _pares.values.toList();
         _pares.clear();
+        sinConexion.clear();
         for (final par in pares) {
             await par.cerrar();
         }

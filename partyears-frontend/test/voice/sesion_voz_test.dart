@@ -87,9 +87,12 @@ class _Par implements ParVoz {
     final hechos = <String>[];
     bool escuchando = true;
     bool cerrado = false;
+    void Function(bool)? alCambiar;
 
     @override
     set alCandidato(void Function(Map<String, dynamic>) funcion) {}
+    @override
+    set alCambiarConexion(void Function(bool) funcion) => alCambiar = funcion;
     @override
     Future<Map<String, dynamic>> crearOferta() async {
         hechos.add('oferta');
@@ -147,6 +150,23 @@ void main() {
         expect(pares[1].hechos, ['responder b']);
         expect(ws.enviados.last['para'], 'beto');
         expect(voz.participantes.keys, ['ana', 'beto']);
+    });
+
+    test('una conexión fallida se marca, se desmarca al conectar y se olvida al salir esa persona', () async {
+        servicio.canal = const CanalVoz(participantes: {'yo': false, 'ana': true}, restricciones: []);
+        await voz.entrar();
+        await procesar();
+        pares.single.alCambiar!(true);
+        expect(voz.sinConexion, {'ana'});
+        pares.single.alCambiar!(false);
+        expect(voz.sinConexion, isEmpty);
+        pares.single.alCambiar!(true);
+        ws.emitir('voz.salida', {'usuario_id': 'ana'});
+        await procesar();
+        expect(voz.sinConexion, isEmpty);
+        // A late callback from the closed connection is ignored.
+        pares.single.alCambiar!(true);
+        expect(voz.sinConexion, isEmpty);
     });
 
     test('al salir alguien se cierra su conexión', () async {

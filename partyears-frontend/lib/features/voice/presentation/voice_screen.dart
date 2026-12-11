@@ -68,6 +68,7 @@ class VoiceScreen extends StatelessWidget {
                                     nombre: sesion.party.miembro(id)?.nombreVisible ?? 'Participante',
                                     publicando: publicando,
                                     silenciado: voz.restriccionDe(id, 'silencio') != null,
+                                    sinConexion: voz.sinConexion.contains(id),
                                     restringir: sesion.esAnfitrion ? (tipo, activar) => _restringir(context, voz, id, tipo, activar) : null,
                                 ),
                             if (voz.participantes.isEmpty)
@@ -114,11 +115,13 @@ class _Estado extends StatelessWidget {
 }
 
 class _Persona extends StatelessWidget {
-    const _Persona({required this.nombre, required this.publicando, required this.silenciado, this.restringir});
+    const _Persona({required this.nombre, required this.publicando, required this.silenciado, this.sinConexion = false,
+                    this.restringir});
 
     final String nombre;
     final bool publicando;
     final bool silenciado;
+    final bool sinConexion;
 
     /// Solo para el anfitrión: tipo (`silencio` o `bloqueo`) y si se activa.
     final void Function(String tipo, bool activar)? restringir;
@@ -126,10 +129,14 @@ class _Persona extends StatelessWidget {
     @override
     Widget build(BuildContext context) {
         // Text besides the icon: the state must not depend only on color or shape (RNF-10).
-        final estado = silenciado ? 'Silenciado por el anfitrión' : publicando ? 'Micrófono encendido' : 'Micrófono apagado';
+        // Without a connection nothing is heard, whatever the microphone says.
+        final estado = sinConexion ? 'Sin conexión de audio: su red no permite conectar'
+            : silenciado ? 'Silenciado por el anfitrión' : publicando ? 'Micrófono encendido' : 'Micrófono apagado';
         return ListTile(
-            leading: Icon(silenciado ? Icons.voice_over_off : publicando ? Icons.mic : Icons.mic_off,
-                          color: publicando && !silenciado ? AppColors.success : AppColors.muted),
+            leading: sinConexion
+                ? Icon(Icons.wifi_off, color: Theme.of(context).colorScheme.error)
+                : Icon(silenciado ? Icons.voice_over_off : publicando ? Icons.mic : Icons.mic_off,
+                       color: publicando && !silenciado ? AppColors.success : AppColors.muted),
             title: Text(nombre),
             subtitle: Text(estado),
             trailing: restringir == null
