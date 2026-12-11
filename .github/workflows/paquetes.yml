@@ -1,10 +1,11 @@
 name: Paquetes
 
 # Every merge to main builds the Linux, Android and Windows packages and publishes them as a
-# release (T-61). A pull request that changes this file only builds them, to try it out.
+# public release (T-61). Every merge to staging replaces a draft release, which only people with
+# write access can see. A pull request that changes this file only builds them, to try it out.
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
   workflow_dispatch:
   pull_request:
     paths: ['.github/workflows/paquetes.yml']
@@ -76,8 +77,9 @@ jobs:
           path: partyears-frontend/PartyEars-windows-x64.zip
 
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging'
     needs: [linux-android, windows]
+    concurrency: release-${{ github.ref }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -91,8 +93,22 @@ jobs:
       - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}
+          NOTAS: >-
+            Servidor: https://tresdesevpn.ddns.net:8443 (predeterminado).
+            En la misma red que el servidor, elige 192.168.1.75 en el menú ⋮.
         run: |
-          gh release create "paquetes-${{ github.run_number }}" PartyEars-* \
-            --repo "${{ github.repository }}" --target "${{ github.sha }}" \
-            --title "PartyEars (${GITHUB_SHA::7})" \
-            --notes "Paquetes de main en ${GITHUB_SHA::7}. Servidor inicial: https://192.168.1.75:8443."
+          if [ "$GITHUB_REF_NAME" = main ]; then
+            gh release create "paquetes-${{ github.run_number }}" PartyEars-* \
+              --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+              --title "PartyEars (${GITHUB_SHA::7})" \
+              --notes "Paquetes de main en ${GITHUB_SHA::7}. $NOTAS"
+          else
+            # One draft, replaced each time. Its tag is not "staging" so it never clashes with the branch.
+            gh api "repos/${{ github.repository }}/releases" --paginate \
+              --jq '.[] | select(.draft and .tag_name == "prueba-staging") | .id' |
+              xargs -r -I{} gh api -X DELETE "repos/${{ github.repository }}/releases/{}"
+            gh release create prueba-staging PartyEars-* --draft \
+              --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+              --title "PartyEars staging (${GITHUB_SHA::7})" \
+              --notes "Prueba interna de staging en ${GITHUB_SHA::7}. No publicar. $NOTAS"
+          fi
