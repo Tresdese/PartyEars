@@ -26,6 +26,11 @@ class UsuarioToken:
         self.nombre_usuario = nombre_usuario
         self.sesion_id = sesion_id
 
+    @property
+    def pk(self):
+        # DRF's throttles key an authenticated user by pk.
+        return self.id
+
 
 def hashear_token_renovacion(token_plano: str) -> str:
     return hashlib.sha256(token_plano.encode('utf-8')).hexdigest()

@@ -281,3 +281,96 @@ class LimiteDeIntentosTests(TestCase):
         self.assertEqual(registrar(1).status_code, 201)
         self.assertEqual(registrar(2).status_code, 201)
         self.assertEqual(registrar(3).status_code, 429)
+
+
+@override_settings(JWT_CLAVE_PRIVADA=CLAVE_PRIVADA_TEST, JWT_CLAVE_PUBLICA=CLAVE_PUBLICA_TEST)
+class PerfilTests(TestCase):
+    URL = '/api/v1/auth/perfil'
+
+    def setUp(self):
+        cache.clear()
+        self.cliente = APIClient()
+        for nombre in ('diego', 'mariana'):
+            self.cliente.post('/api/v1/auth/registro', {
+                'nombre_usuario': nombre, 'correo': f'{nombre}@partyears.test',
+                'contrasena': 'segura12345', 'confirmacion': 'segura12345',
+            }, format='json')
+        self.login = self._login('diego@partyears.test', 'segura12345').json()
+        self.cliente.credentials(HTTP_AUTHORIZATION=f"Bearer {self.login['token_acceso']}")
+
+    def _login(self, correo, contrasena):
+        return APIClient().post('/api/v1/auth/login', {'correo': correo, 'contrasena': contrasena},
+                                format='json')
+
+    def _patch(self, **datos):
+        return self.cliente.patch(self.URL, {'contrasena_actual': 'segura12345', **datos},
+                                  format='json')
+
+    def test_consultar_devuelve_el_correo_propio(self):
+        r = self.cliente.get(self.URL)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()['correo'], 'diego@partyears.test')
+        self.assertEqual(r.json()['nombre_usuario'], 'diego')
+
+    def test_sin_token_responde_401(self):
+        r = APIClient().patch(self.URL, {'contrasena_actual': 'segura12345'}, format='json')
+        self.assertEqual(r.status_code, 401)
+
+    def test_cambia_nombre_y_correo_y_renovar_emite_el_nombre_nuevo(self):
+        r = self._patch(nombre_usuario='  diego2 ', correo='Diego2@PartyEars.test')
+        self.assertEqual(r.status_code, 200, r.json())
+        self.assertEqual(r.json()['nombre_usuario'], 'diego2')
+        self.assertEqual(r.json()['correo'], 'diego2@partyears.test')
+        self.assertEqual(self._login('diego2@partyears.test', 'segura12345').status_code, 200)
+        nuevo = APIClient().post('/api/v1/auth/renovar',
+                                 {'token_renovacion': self.login['token_renovacion']},
+                                 format='json').json()
+        contenido = jwt.decode(nuevo['token_acceso'], options={'verify_signature': False})
+        self.assertEqual(contenido['nombre_usuario'], 'diego2')
+
+    def test_exige_la_contrasena_actual_correcta(self):
+        r = self.cliente.patch(self.URL, {'nombre_usuario': 'otro'}, format='json')
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('contrasena_actual', r.json()['detalles'])
+        r = self._patch(contrasena_actual='incorrecta123', nombre_usuario='otro')
+        self.assertEqual(r.status_code, 401)
+        self.assertEqual(r.json()['codigo'], 'CREDENCIALES_INVALIDAS')
+        self.assertTrue(Usuario.objects.filter(nombre_usuario='diego').exists())
+
+    def test_rechaza_nombre_o_correo_de_otra_cuenta(self):
+        r = self._patch(nombre_usuario='MARIANA')
+        self.assertEqual(r.status_code, 409)
+        self.assertIn('nombre_usuario', r.json()['detalles'])
+        r = self._patch(correo='mariana@partyears.test')
+        self.assertEqual(r.status_code, 409)
+        self.assertIn('correo', r.json()['detalles'])
+
+    def test_rechaza_datos_invalidos_sin_cambiar_nada(self):
+        r = self._patch(nombre_usuario='', correo='no-es-correo', contrasena_nueva='corta',
+                        confirmacion='otra')
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(set(r.json()['detalles']),
+                         {'nombre_usuario', 'correo', 'contrasena_nueva', 'confirmacion'})
+        self.assertEqual(self._login('diego@partyears.test', 'segura12345').status_code, 200)
+
+    def test_cambiar_contrasena_cierra_las_demas_sesiones_y_conserva_la_actual(self):
+        otra = self._login('diego@partyears.test', 'segura12345').json()
+        otro_sid = jwt.decode(otra['token_acceso'], options={'verify_signature': False})['sid']
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self._patch(contrasena_nueva='nuevaclave123', confirmacion='nuevaclave123')
+        self.assertEqual(r.status_code, 200, r.json())
+        self.assertTrue(esta_revocada(otro_sid))
+        self.assertEqual(self._login('diego@partyears.test', 'segura12345').status_code, 401)
+        self.assertEqual(self._login('diego@partyears.test', 'nuevaclave123').status_code, 200)
+        self.assertEqual(self.cliente.get(self.URL).status_code, 200)
+        r_otra = APIClient().post('/api/v1/auth/renovar',
+                                  {'token_renovacion': otra['token_renovacion']}, format='json')
+        self.assertEqual(r_otra.status_code, 401)
+
+    def test_limite_de_intentos_por_cuenta(self):
+        with mock.patch.object(ScopedRateThrottle, 'THROTTLE_RATES', {'perfil': '2/hour'}):
+            for _ in range(2):
+                self._patch(contrasena_actual='incorrecta123')
+            r = self._patch(contrasena_actual='incorrecta123')
+        self.assertEqual(r.status_code, 429)
+        self.assertEqual(self.cliente.get(self.URL).status_code, 200)

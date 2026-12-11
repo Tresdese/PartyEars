@@ -97,6 +97,11 @@ class MockApiClient implements ApiClient {
                 _usuarioActual = null;
                 _party = null;
                 return null;
+            case 'GET auth/perfil':
+                final yo = _usuarios.firstWhere((u) => u['id'] == _usuarioActual);
+                return {'id': yo['id'], 'nombre_usuario': yo['nombre_usuario'], 'correo': yo['correo'], 'creado_en': _iso(DateTime.now())};
+            case 'PATCH auth/perfil':
+                return _editarPerfil(datos);
             case 'GET music/canciones':
                 return _buscar(query);
             case 'POST party/parties':
@@ -148,6 +153,30 @@ class MockApiClient implements ApiClient {
         }
     
         throw ApiException(codigo: 'NO_ENCONTRADO', mensaje: 'El modo simulado no tiene esta operación: $operacion', estadoHttp: 404,);
+    }
+
+    // Lighter than the server: no rate limit and the other sessions stay open.
+    Map<String, dynamic> _editarPerfil(Map<String, dynamic> datos) {
+        final yo = _usuarios.firstWhere((u) => u['id'] == _usuarioActual);
+        if (datos['contrasena_actual'] != yo['contrasena']) {
+            throw const ApiException(codigo: 'CREDENCIALES_INVALIDAS', mensaje: 'La contraseña actual no es correcta.',
+                                     detalles: {'contrasena_actual': ['No es correcta.']}, estadoHttp: 401,);
+        }
+        final nueva = datos['contrasena_nueva'] as String?;
+        if (nueva != null && (nueva.length < 10 || datos['confirmacion'] != nueva)) {
+            throw const ApiException(codigo: 'DATOS_INVALIDOS', mensaje: 'Revisa los datos del perfil.',
+                                     detalles: {'contrasena_nueva': ['Debe tener al menos 10 caracteres y coincidir.']}, estadoHttp: 400,);
+        }
+        final nombre = (datos['nombre_usuario'] as String?)?.trim();
+        final correo = (datos['correo'] as String?)?.trim().toLowerCase();
+        if (correo != null && _usuarios.any((u) => u != yo && u['correo']!.toLowerCase() == correo)) {
+            throw const ApiException(codigo: 'DUPLICADO', mensaje: 'El correo ya está registrado.',
+                                     detalles: {'correo': ['Ya está registrado.']}, estadoHttp: 409,);
+        }
+        if (nombre != null && nombre.isNotEmpty) yo['nombre_usuario'] = nombre;
+        if (correo != null && correo.contains('@')) yo['correo'] = correo;
+        if (nueva != null) yo['contrasena'] = nueva;
+        return {'id': yo['id'], 'nombre_usuario': yo['nombre_usuario'], 'correo': yo['correo'], 'creado_en': _iso(DateTime.now())};
     }
 
     Map<String, dynamic> _registro(Map<String, dynamic> datos) {

@@ -256,3 +256,102 @@ def consultar_usuarios_por_ids(ids_param: str) -> list:
 
     usuarios = Usuario.objects.filter(id__in=uuids).order_by('nombre_usuario')
     return [{'id': str(u.id), 'nombre_usuario': u.nombre_usuario} for u in usuarios]
+
+
+def _perfil(usuario: Usuario) -> dict:
+    return {
+        'id': str(usuario.id),
+        'nombre_usuario': usuario.nombre_usuario,
+        'correo': usuario.correo,
+        'creado_en': formatear_fecha(usuario.creado_en),
+    }
+
+
+def consultar_perfil(usuario_token) -> dict:
+    usuario = Usuario.objects.filter(id=usuario_token.id).first()
+    if usuario is None:
+        raise ErrorApi(404, 'NO_ENCONTRADO', 'La cuenta no existe.')
+    return _perfil(usuario)
+
+
+@transaction.atomic
+def actualizar_perfil(usuario_token, datos: dict) -> dict:
+    """Cambia nombre, correo o contraseña. Siempre pide la contraseña actual: con un token robado
+    no basta para quedarse con la cuenta. Cambiar la contraseña cierra las demás sesiones."""
+    if not isinstance(datos, dict):
+        raise datos_invalidos('El cuerpo de la petición debe ser un objeto JSON.')
+
+    usuario = Usuario.objects.select_for_update().filter(id=usuario_token.id).first()
+    if usuario is None:
+        raise ErrorApi(404, 'NO_ENCONTRADO', 'La cuenta no existe.')
+
+    contrasena_actual = datos.get('contrasena_actual')
+    if not isinstance(contrasena_actual, str) or not contrasena_actual:
+        raise datos_invalidos('Escribe tu contraseña actual.',
+                              detalles={'contrasena_actual': ['Este campo es obligatorio.']})
+    if not usuario.verificar_contrasena(contrasena_actual):
+        raise ErrorApi(401, 'CREDENCIALES_INVALIDAS', 'La contraseña actual no es correcta.',
+                       detalles={'contrasena_actual': ['No es correcta.']})
+
+    errores = {}
+    nombre_raw, correo_raw = datos.get('nombre_usuario'), datos.get('correo')
+    nueva, confirmacion = datos.get('contrasena_nueva'), datos.get('confirmacion')
+
+    nombre = nombre_raw.strip() if isinstance(nombre_raw, str) else None
+    if nombre_raw is not None:
+        if not nombre:
+            errores['nombre_usuario'] = ['Este campo es obligatorio.']
+        elif len(nombre) > 40:
+            errores['nombre_usuario'] = ['No puede exceder 40 caracteres.']
+
+    correo = correo_raw.strip().lower() if isinstance(correo_raw, str) else None
+    if correo_raw is not None:
+        try:
+            validate_email(correo or '')
+        except ValidationError:
+            errores['correo'] = ['Introduce un correo electrónico válido.']
+
+    if nueva is not None:
+        if not isinstance(nueva, str) or len(nueva) < LONGITUD_MINIMA_CONTRASENA:
+            errores['contrasena_nueva'] = [
+                f'La contraseña debe tener al menos {LONGITUD_MINIMA_CONTRASENA} caracteres.'
+            ]
+        if confirmacion != nueva:
+            errores['confirmacion'] = ['Las contraseñas no coinciden.']
+
+    if errores:
+        raise datos_invalidos('Revisa los datos del perfil.', detalles=errores)
+
+    otros = Usuario.objects.exclude(id=usuario.id)
+    if correo and correo != usuario.correo and otros.filter(correo__iexact=correo).exists():
+        raise ErrorApi(409, 'DUPLICADO', 'El correo ya está registrado.',
+                       detalles={'correo': ['Ya está registrado.']})
+    if nombre and nombre != usuario.nombre_usuario and \
+            otros.filter(nombre_usuario__iexact=nombre).exists():
+        raise ErrorApi(409, 'DUPLICADO', 'El nombre de usuario ya está en uso.',
+                       detalles={'nombre_usuario': ['Ya está en uso.']})
+
+    if nombre:
+        usuario.nombre_usuario = nombre
+    if correo:
+        usuario.correo = correo
+    if nueva:
+        usuario.establecer_contrasena(nueva)
+    usuario.actualizado_en = timezone.now()
+    try:
+        with transaction.atomic():
+            usuario.save()
+    except IntegrityError:
+        # Someone took the name or the address between the check and the save.
+        raise ErrorApi(409, 'DUPLICADO', 'El nombre de usuario o el correo ya están en uso.')
+
+    if nueva:
+        otras = list(Sesion.objects.filter(usuario_id=usuario.id, revocada_en__isnull=True)
+                     .exclude(id=usuario_token.sesion_id).values_list('id', flat=True))
+        if otras:
+            Sesion.objects.filter(id__in=otras).update(revocada_en=usuario.actualizado_en)
+            ids = sorted(str(s) for s in otras)
+            segundos = int(DURACION_TOKEN_ACCESO.total_seconds())
+            transaction.on_commit(lambda: revocar(ids, segundos))
+
+    return _perfil(usuario)
