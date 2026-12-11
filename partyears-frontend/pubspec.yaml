@@ -20,6 +20,9 @@ dependencies:
   media_kit_libs_audio: ^1.0.7
   flutter_foreground_task: ^11.0.3
   flutter_webrtc: ^1.7.0
+  grpc: ^5.2.1
+  protobuf: ^6.1.0
+  fixnum: ^1.1.1
 
 dev_dependencies:
   flutter_test:

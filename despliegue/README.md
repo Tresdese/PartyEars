@@ -11,6 +11,7 @@ cliente ──HTTPS/WSS :8443──> Caddy ──HTTP 127.0.0.1──> auth :800
                                                        streaming :8005 (REST y WebSocket de voz)
                              workers: party-eventos, queue-eventos, logs-eventos (RabbitMQ)
                              gRPC entre servicios: party :9003 y music :9002 (queue y streaming les preguntan)
+cliente ──gRPC sobre HTTPS :8443──> Caddy ──h2c──> music :9002 (solo el servicio Catalogo)
 ```
 
 Cada servicio HTTP corre en 4 réplicas y Caddy manda cada petición a la menos ocupada. Un
@@ -21,6 +22,9 @@ Redis. El WebSocket de party queda en una sola réplica (`:8003`), que guarda en
 abiertos de cada usuario. `queue` y `streaming` consultan a party y a music por gRPC
 (`party-grpc` en `127.0.0.1:9003`, `music-grpc` en `127.0.0.1:9002`): un proceso cada uno, que
 atiende varias consultas a la vez con hilos.
+Los clientes buscan en el catálogo por gRPC (`apps/interno/catalogo.proto`): Caddy publica solo
+las rutas `/partyears.catalogo.Catalogo/*` hacia `music-grpc`; los servicios internos de
+`partyears.proto` no salen del servidor. El audio sigue por HTTP porque el reproductor pide rangos.
 `streaming` corre en un solo proceso por la misma razón: guarda en memoria los sockets de voz.
 
 Los servicios escuchan solo en `127.0.0.1`: desde otra máquina no se llega a ellos sin pasar
