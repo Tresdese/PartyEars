@@ -5,11 +5,13 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common.dart';
 import '../../party/sincronizacion.dart';
 import '../../stats/presentation/estadisticas_screen.dart';
+import 'editar_perfil_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key, this.usuario});
+  const ProfileScreen({super.key, this.usuario, this.onPerfilActualizado});
 
   final UsuarioSesion? usuario;
+  final VoidCallback? onPerfilActualizado;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -117,9 +119,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: () => _showMessage(
-                'La edición de perfil requiere la API de autenticación',
-              ),
+              onPressed: () async {
+                final guardado = await Navigator.of(context).push<bool>(
+                  MaterialPageRoute(builder: (_) => const EditarPerfilScreen()),
+                );
+                if (guardado == true) widget.onPerfilActualizado?.call();
+              },
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.primaryLight,
                 side: const BorderSide(color: Color(0xFF4A4167)),

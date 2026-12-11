@@ -183,7 +183,7 @@ class _MainShellState extends State<MainShell> {
                                 onJoin: _unirseParty,
                                 onLeave: _salirDeParty,
                             ),
-                            ProfileScreen(usuario: _usuario),
+                            ProfileScreen(usuario: _usuario, onPerfilActualizado: _cargarUsuario),
                         ],
                     ),
                 ),
