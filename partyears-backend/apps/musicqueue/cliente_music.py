@@ -15,7 +15,8 @@ def _consultar_recurso(token, recurso_audio_id):
     """Metadatos del recurso de audio según music (contrato 3.2)."""
     try:
         return llamar(pb_grpc.MusicStub(canal(settings.MUSIC_GRPC)).ConsultarRecurso,
-                      pb.ConsultaRecurso(recurso_audio_id=str(recurso_audio_id)), token)
+                      pb.ConsultaRecurso(recurso_audio_id=str(recurso_audio_id)), token,
+                      settings.MUSIC_GRPC)
     except grpc.RpcError as error:
         contrato = error_del_contrato(error)
         if contrato is not None and contrato[0] == 404:

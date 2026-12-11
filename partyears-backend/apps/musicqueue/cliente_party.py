@@ -18,7 +18,8 @@ def consultar_party(token, party_id):
     # MVP queue asks party on every operation and fails with 503 while party is down.
     try:
         party = llamar(pb_grpc.PartyStub(canal(settings.PARTY_GRPC)).ConsultarParty,
-                       pb.ConsultaParty(party_id=str(party_id)), token)
+                       pb.ConsultaParty(party_id=str(party_id)), token,
+                       settings.PARTY_GRPC)
     except grpc.RpcError as error:
         contrato = error_del_contrato(error)
         if contrato is None or contrato[0] not in ERRORES_DE_PARTY:
@@ -50,7 +51,8 @@ def consultar_participaciones(token, desde):
     try:
         respuesta = llamar(
             pb_grpc.PartyStub(canal(settings.PARTY_GRPC)).ConsultarParticipaciones,
-            pb.ConsultaParticipaciones(desde=desde.isoformat()), token)
+            pb.ConsultaParticipaciones(desde=desde.isoformat()), token,
+            settings.PARTY_GRPC)
     except grpc.RpcError as error:
         contrato = error_del_contrato(error)
         if contrato is None or contrato[0] not in ERRORES_DE_PARTY:

@@ -44,6 +44,11 @@ https://192.168.1.75:8443, https://localhost:8443 {
 			lb_policy least_conn
 		}
 	}
+	# The catalog by gRPC for the clients (catalogo.proto). Only this service is published:
+	# Party and Music in partyears.proto stay inside the server.
+	handle /partyears.catalogo.Catalogo/* {
+		reverse_proxy h2c://127.0.0.1:9002
+	}
 	handle {
 		respond "No existe esta ruta" 404
 	}

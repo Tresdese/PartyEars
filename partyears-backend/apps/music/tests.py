@@ -4,6 +4,7 @@ import time
 import uuid
 from pathlib import Path
 
+import grpc
 import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -12,9 +13,11 @@ from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_
 from rest_framework.test import APIClient
 
 from apps.music.management.commands.cargar_catalogo import generar_carpeta_muestra
+from apps.interno import catalogo_pb2 as cat
+from apps.interno import catalogo_pb2_grpc as cat_grpc
 from apps.interno.servidor import crear_servidor
 from apps.music.models import Artista, Cancion, RecursoAudio
-from apps.music.servicios import _duracion_ogg_ms
+from apps.music.servicios import _duracion_ogg_ms, buscar_canciones
 from apps.musicqueue.cliente_music import (duracion_recurso, exigir_audio_disponible,
                                          recurso_para_estadisticas)
 from apps.parties.errores import ErrorApi
@@ -171,11 +174,13 @@ class ConsultarRecursoPorGrpcTests(TransactionTestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         origen = Path(tmp.name) / 'origen'
-        with override_settings(MEDIA_ROOT=Path(tmp.name) / 'media'):
+        self.media = Path(tmp.name) / 'media'
+        with override_settings(MEDIA_ROOT=self.media):
             generar_carpeta_muestra(origen)
             call_command('cargar_catalogo', str(origen))
         self.recurso = RecursoAudio.objects.first()
         self.token = _hacer_token()
+        self.puerto = puerto
 
     def test_duracion_y_disponibilidad_llegan_como_en_music(self):
         exigir_audio_disponible(self.token, self.recurso.id)
@@ -191,6 +196,29 @@ class ConsultarRecursoPorGrpcTests(TransactionTestCase):
         with self.assertRaises(ErrorApi) as capturado:
             exigir_audio_disponible(self.token, uuid.uuid4())
         self.assertEqual(capturado.exception.estado, 410)
+
+    def test_catalogo_para_clientes_responde_lo_mismo_que_rest(self):
+        catalogo = cat_grpc.CatalogoStub(grpc.insecure_channel(f'127.0.0.1:{self.puerto}'))
+        metadatos = (('authorization', f'Bearer {self.token}'),)
+        with override_settings(MEDIA_ROOT=self.media):
+            pagina = catalogo.BuscarCanciones(cat.Busqueda(q='', pagina=1), metadata=metadatos)
+            esperado = buscar_canciones()
+        self.assertEqual(pagina.total, esperado['total'])
+        self.assertEqual([c.titulo for c in pagina.resultados], [c['titulo'] for c in esperado['resultados']])
+        self.assertEqual(pagina.resultados[0].variantes[0].recurso_audio_id,
+                         esperado['resultados'][0]['variantes'][0]['recurso_audio_id'])
+
+        detalle = catalogo.ConsultarRecurso(cat.ConsultaRecurso(recurso_audio_id=str(self.recurso.id)),
+                                            metadata=metadatos)
+        self.assertEqual(detalle.cancion.titulo, self.recurso.cancion.titulo)
+        self.assertEqual(detalle.duracion_ms, self.recurso.duracion_ms)
+
+        with self.assertRaises(grpc.RpcError) as sin_token:
+            catalogo.BuscarCanciones(cat.Busqueda(q=''))
+        self.assertEqual(sin_token.exception.code(), grpc.StatusCode.UNAUTHENTICATED)
+        with self.assertRaises(grpc.RpcError) as no_existe:
+            catalogo.ConsultarRecurso(cat.ConsultaRecurso(recurso_audio_id=str(uuid.uuid4())), metadata=metadatos)
+        self.assertEqual(no_existe.exception.code(), grpc.StatusCode.NOT_FOUND)
 
     def test_titulo_y_artistas_para_estadisticas(self):
         datos = recurso_para_estadisticas(self.token, self.recurso.id)

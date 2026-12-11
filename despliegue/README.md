@@ -11,6 +11,7 @@ cliente ──HTTPS/WSS :8443──> Caddy ──HTTP 127.0.0.1──> auth :800
                                                        streaming :8005 (REST y WebSocket de voz)
                              workers: party-eventos, queue-eventos, logs-eventos (RabbitMQ)
                              gRPC entre servicios: party :9003 y music :9002 (queue y streaming les preguntan)
+cliente ──gRPC sobre HTTPS :8443──> Caddy ──h2c──> music :9002 (solo el servicio Catalogo)
 ```
 
 Cada servicio HTTP corre en 4 réplicas y Caddy manda cada petición a la menos ocupada. Un
@@ -21,6 +22,9 @@ Redis. El WebSocket de party queda en una sola réplica (`:8003`), que guarda en
 abiertos de cada usuario. `queue` y `streaming` consultan a party y a music por gRPC
 (`party-grpc` en `127.0.0.1:9003`, `music-grpc` en `127.0.0.1:9002`): un proceso cada uno, que
 atiende varias consultas a la vez con hilos.
+Los clientes buscan en el catálogo por gRPC (`apps/interno/catalogo.proto`): Caddy publica solo
+las rutas `/partyears.catalogo.Catalogo/*` hacia `music-grpc`; los servicios internos de
+`partyears.proto` no salen del servidor. El audio sigue por HTTP porque el reproductor pide rangos.
 `streaming` corre en un solo proceso por la misma razón: guarda en memoria los sockets de voz.
 
 Los servicios escuchan solo en `127.0.0.1`: desde otra máquina no se llega a ellos sin pasar
@@ -55,6 +59,29 @@ Un `.env` anterior a la `SECRET_KEY` hace que los servicios no arranquen
 (`Falta la variable SECRET_KEY`), y uno con `PARTY_URL` en vez de `PARTY_GRPC` y `MUSIC_GRPC`
 hace que queue no llegue a party ni a music por gRPC: regenéralo con ese mismo comando, o
 cambia esas líneas a mano.
+
+## En contenedores
+
+`docker-compose.yml` corre los mismos procesos que las unidades de systemd, un contenedor cada
+uno, a partir de una sola imagen (`partyears-backend/Dockerfile`), y Caddy en el contenedor
+`proxy`. Usan la red del host, así que escuchan en los mismos puertos de `127.0.0.1` y no cambian
+ni `.env` ni el `Caddyfile`. Los secretos no entran a la imagen: `.env`, `claves/` y la carpeta
+de música se montan de solo lectura. Las bases, Redis y RabbitMQ siguen en sus contenedores.
+
+Se usa uno u otro, no los dos: ocupan los mismos puertos.
+
+La imagen instala las versiones exactas de `partyears-backend/requirements.lock`. Después de
+cambiar `requirements.txt`, se regenera con las versiones del venv ya probado:
+`venv/bin/pip freeze`, solo con los paquetes que pide `requirements.txt` y sus dependencias, y el
+`sha256` de la rueda de cada uno para Linux x86_64 y Python 3.14 (`pip download --only-binary
+:all: --no-deps` y `sha256sum`).
+
+```bash
+systemctl --user disable --now partyears.target   # detiene también Caddy (PartOf)
+docker compose -f despliegue/docker-compose.yml up -d --build
+docker compose -f despliegue/docker-compose.yml ps
+docker compose -f despliegue/docker-compose.yml logs -f queue
+```
 
 ## Operar
 

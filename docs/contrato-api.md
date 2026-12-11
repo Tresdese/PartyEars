@@ -194,6 +194,8 @@ Decidido (T-04): `party` guarda una copia del `nombre_usuario` del token cuando 
 
 ## 3. music (Axel)
 
+Los clientes consultan 3.1 y 3.2 por gRPC (`Catalogo.BuscarCanciones` y `Catalogo.ConsultarRecurso`, en `partyears-backend/apps/interno/catalogo.proto`), a través del mismo `https://<servidor>:8443`: los mismos datos, con el token en los metadatos `authorization` y el código de error en el trailer `codigo` (401 `UNAUTHENTICATED`, 404 `NOT_FOUND`). Las rutas REST siguen igual. El audio (3.3) se queda en HTTP porque el reproductor pide rangos.
+
 ### 3.1 `GET /api/v1/music/canciones?q=texto&pagina=1` (RF-03, RF-25)
 
 Autenticado. Busca por fragmento de título o artista, sin distinguir mayúsculas. `q` vacío lista el catálogo. Sin coincidencias: `200` con `resultados` vacío (no es error).

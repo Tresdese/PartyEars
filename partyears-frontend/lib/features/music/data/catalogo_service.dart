@@ -1,5 +1,6 @@
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
+import '../../../core/rpc/catalogo_rpc.dart';
 
 class VarianteAudio {
     const VarianteAudio({required this.recursoAudioId, required this.tipo, required this.disponible});
@@ -92,18 +93,55 @@ class DetalleRecurso {
     String get nombreArtistas => artistas.join(', ');
 }
 
-/// Búsqueda del catálogo (contrato 3.1) y metadatos de recursos (3.2).
+/// Búsqueda del catálogo (contrato 3.1) y metadatos de recursos (3.2): por gRPC contra el
+/// servidor; por REST solo con el cliente simulado de las pruebas.
 class CatalogoService {
     CatalogoService(this._api);
 
     final ApiClient _api;
 
+    CatalogoRpc? get _rpc {
+        final api = _api;
+        return api is HttpApiClient ? CatalogoRpc(api) : null;
+    }
+
     Future<PaginaCatalogo> buscarPagina(String texto, {int pagina = 1}) async {
+        final rpc = _rpc;
+        if (rpc != null) {
+            final p = await rpc.buscar(texto, pagina);
+            return PaginaCatalogo(
+                resultados: [
+                    for (final c in p.resultados)
+                        CancionCatalogo(
+                            titulo: c.titulo,
+                            artistas: [for (final a in c.artistas) a.nombre],
+                            duracionMs: c.duracionMs.toInt(),
+                            variantes: [
+                                for (final v in c.variantes) VarianteAudio(recursoAudioId: v.recursoAudioId, tipo: v.tipo, disponible: v.disponible),
+                            ],
+                        ),
+                ],
+                pagina: p.pagina,
+                totalPaginas: p.totalPaginas,
+                total: p.total,
+            );
+        }
         final respuesta = await _api.get(Servicio.music, '/canciones', query: {'q': texto, 'pagina': '$pagina'});
         return PaginaCatalogo.desdeJson(respuesta is Map<String, dynamic> ? respuesta : const {});
     }
 
     Future<DetalleRecurso> detalle(String recursoAudioId) async {
+        final rpc = _rpc;
+        if (rpc != null) {
+            final r = await rpc.recurso(recursoAudioId);
+            return DetalleRecurso(
+                recursoAudioId: r.recursoAudioId,
+                tipo: r.tipo,
+                titulo: r.cancion.titulo,
+                artistas: [for (final a in r.cancion.artistas) a.nombre],
+                duracionMs: r.cancion.duracionMs.toInt(),
+            );
+        }
         final respuesta = await _api.get(Servicio.music, '/recursos/$recursoAudioId');
         return DetalleRecurso.desdeJson(Map<String, dynamic>.from(respuesta as Map));
     }

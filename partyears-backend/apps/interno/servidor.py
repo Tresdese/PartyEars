@@ -1,15 +1,18 @@
-"""Servidores gRPC de party y music para las llamadas entre servicios (requisito del curso)."""
+"""Servidores gRPC de party y music: llamadas entre servicios y el catálogo para los clientes."""
 import logging
 import uuid
 from concurrent import futures
 
 import grpc
 from django.db import close_old_connections
+from google.protobuf import json_format
 from rest_framework.exceptions import AuthenticationFailed
 
 from apps.music.errores import ErrorApi as ErrorMusic
 from apps.parties.autenticacion import usuario_del_token
 from apps.parties.errores import ErrorApi as ErrorParty
+from . import catalogo_pb2 as cat
+from . import catalogo_pb2_grpc as cat_grpc
 from . import partyears_pb2 as pb
 from . import partyears_pb2_grpc as pb_grpc
 
@@ -99,6 +102,23 @@ class MusicServicer(pb_grpc.MusicServicer):
         return _atender(context, consultar)
 
 
+class CatalogoServicer(cat_grpc.CatalogoServicer):
+    """Contratos 3.1 y 3.2 para los clientes: las mismas respuestas que REST, en Protocol Buffers."""
+
+    def BuscarCanciones(self, request, context):
+        from apps.music.servicios import buscar_canciones
+
+        return _atender(context, lambda _usuario: json_format.ParseDict(
+            buscar_canciones(consulta=request.q, pagina_raw=str(request.pagina or 1)),
+            cat.PaginaCanciones()))
+
+    def ConsultarRecurso(self, request, context):
+        from apps.music.servicios import obtener_detalle_recurso
+
+        return _atender(context, lambda _usuario: json_format.ParseDict(
+            obtener_detalle_recurso(uuid.UUID(request.recurso_audio_id)), cat.DetalleRecurso()))
+
+
 def crear_servidor(servicio, direccion, hilos=8):
     """Servidor sin arrancar; devuelve (servidor, puerto). Puerto 0 elige uno libre (pruebas)."""
     servidor = grpc.server(futures.ThreadPoolExecutor(max_workers=hilos))
@@ -106,6 +126,7 @@ def crear_servidor(servicio, direccion, hilos=8):
         pb_grpc.add_PartyServicer_to_server(PartyServicer(), servidor)
     else:
         pb_grpc.add_MusicServicer_to_server(MusicServicer(), servidor)
+        cat_grpc.add_CatalogoServicer_to_server(CatalogoServicer(), servidor)
     # Insecure instead of TLS: it only listens on 127.0.0.1, like the Daphne replicas (RNF-05).
     puerto = servidor.add_insecure_port(direccion)
     return servidor, puerto
