@@ -167,13 +167,11 @@ class MockApiClient implements ApiClient {
             throw const ApiException(codigo: 'DATOS_INVALIDOS', mensaje: 'Revisa los datos del perfil.',
                                      detalles: {'contrasena_nueva': ['Debe tener al menos 10 caracteres y coincidir.']}, estadoHttp: 400,);
         }
-        final nombre = (datos['nombre_usuario'] as String?)?.trim();
         final correo = (datos['correo'] as String?)?.trim().toLowerCase();
         if (correo != null && _usuarios.any((u) => u != yo && u['correo']!.toLowerCase() == correo)) {
             throw const ApiException(codigo: 'DUPLICADO', mensaje: 'El correo ya está registrado.',
                                      detalles: {'correo': ['Ya está registrado.']}, estadoHttp: 409,);
         }
-        if (nombre != null && nombre.isNotEmpty) yo['nombre_usuario'] = nombre;
         if (correo != null && correo.contains('@')) yo['correo'] = correo;
         if (nueva != null) yo['contrasena'] = nueva;
         return {'id': yo['id'], 'nombre_usuario': yo['nombre_usuario'], 'correo': yo['correo'], 'creado_en': _iso(DateTime.now())};

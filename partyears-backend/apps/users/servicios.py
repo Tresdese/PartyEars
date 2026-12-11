@@ -276,8 +276,9 @@ def consultar_perfil(usuario_token) -> dict:
 
 @transaction.atomic
 def actualizar_perfil(usuario_token, datos: dict) -> dict:
-    """Cambia nombre, correo o contraseña. Siempre pide la contraseña actual: con un token robado
-    no basta para quedarse con la cuenta. Cambiar la contraseña cierra las demás sesiones."""
+    """Cambia correo o contraseña. El nombre de usuario no cambia: party guarda una copia (T-04).
+    Siempre pide la contraseña actual: con un token robado no basta para quedarse con la cuenta.
+    Cambiar la contraseña cierra las demás sesiones."""
     if not isinstance(datos, dict):
         raise datos_invalidos('El cuerpo de la petición debe ser un objeto JSON.')
 
@@ -294,15 +295,8 @@ def actualizar_perfil(usuario_token, datos: dict) -> dict:
                        detalles={'contrasena_actual': ['No es correcta.']})
 
     errores = {}
-    nombre_raw, correo_raw = datos.get('nombre_usuario'), datos.get('correo')
+    correo_raw = datos.get('correo')
     nueva, confirmacion = datos.get('contrasena_nueva'), datos.get('confirmacion')
-
-    nombre = nombre_raw.strip() if isinstance(nombre_raw, str) else None
-    if nombre_raw is not None:
-        if not nombre:
-            errores['nombre_usuario'] = ['Este campo es obligatorio.']
-        elif len(nombre) > 40:
-            errores['nombre_usuario'] = ['No puede exceder 40 caracteres.']
 
     correo = correo_raw.strip().lower() if isinstance(correo_raw, str) else None
     if correo_raw is not None:
@@ -322,17 +316,11 @@ def actualizar_perfil(usuario_token, datos: dict) -> dict:
     if errores:
         raise datos_invalidos('Revisa los datos del perfil.', detalles=errores)
 
-    otros = Usuario.objects.exclude(id=usuario.id)
-    if correo and correo != usuario.correo and otros.filter(correo__iexact=correo).exists():
-        raise ErrorApi(409, 'DUPLICADO', 'El correo ya está registrado.',
-                       detalles={'correo': ['Ya está registrado.']})
-    if nombre and nombre != usuario.nombre_usuario and \
-            otros.filter(nombre_usuario__iexact=nombre).exists():
-        raise ErrorApi(409, 'DUPLICADO', 'El nombre de usuario ya está en uso.',
-                       detalles={'nombre_usuario': ['Ya está en uso.']})
+    duplicado = ErrorApi(409, 'DUPLICADO', 'El correo ya está registrado.',
+                         detalles={'correo': ['Ya está registrado.']})
+    if correo and Usuario.objects.exclude(id=usuario.id).filter(correo__iexact=correo).exists():
+        raise duplicado
 
-    if nombre:
-        usuario.nombre_usuario = nombre
     if correo:
         usuario.correo = correo
     if nueva:
@@ -342,8 +330,8 @@ def actualizar_perfil(usuario_token, datos: dict) -> dict:
         with transaction.atomic():
             usuario.save()
     except IntegrityError:
-        # Someone took the name or the address between the check and the save.
-        raise ErrorApi(409, 'DUPLICADO', 'El nombre de usuario o el correo ya están en uso.')
+        # Someone took the address between the check and the save.
+        raise duplicado
 
     if nueva:
         otras = list(Sesion.objects.filter(usuario_id=usuario.id, revocada_en__isnull=True)

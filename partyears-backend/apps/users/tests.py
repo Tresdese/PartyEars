@@ -316,41 +316,31 @@ class PerfilTests(TestCase):
         r = APIClient().patch(self.URL, {'contrasena_actual': 'segura12345'}, format='json')
         self.assertEqual(r.status_code, 401)
 
-    def test_cambia_nombre_y_correo_y_renovar_emite_el_nombre_nuevo(self):
-        r = self._patch(nombre_usuario='  diego2 ', correo='Diego2@PartyEars.test')
+    def test_cambia_el_correo_y_no_el_nombre_de_usuario(self):
+        r = self._patch(nombre_usuario='otro', correo=' Diego2@PartyEars.test')
         self.assertEqual(r.status_code, 200, r.json())
-        self.assertEqual(r.json()['nombre_usuario'], 'diego2')
+        self.assertEqual(r.json()['nombre_usuario'], 'diego')
         self.assertEqual(r.json()['correo'], 'diego2@partyears.test')
         self.assertEqual(self._login('diego2@partyears.test', 'segura12345').status_code, 200)
-        nuevo = APIClient().post('/api/v1/auth/renovar',
-                                 {'token_renovacion': self.login['token_renovacion']},
-                                 format='json').json()
-        contenido = jwt.decode(nuevo['token_acceso'], options={'verify_signature': False})
-        self.assertEqual(contenido['nombre_usuario'], 'diego2')
 
     def test_exige_la_contrasena_actual_correcta(self):
-        r = self.cliente.patch(self.URL, {'nombre_usuario': 'otro'}, format='json')
+        r = self.cliente.patch(self.URL, {'correo': 'otro@partyears.test'}, format='json')
         self.assertEqual(r.status_code, 400)
         self.assertIn('contrasena_actual', r.json()['detalles'])
-        r = self._patch(contrasena_actual='incorrecta123', nombre_usuario='otro')
+        r = self._patch(contrasena_actual='incorrecta123', correo='otro@partyears.test')
         self.assertEqual(r.status_code, 401)
         self.assertEqual(r.json()['codigo'], 'CREDENCIALES_INVALIDAS')
-        self.assertTrue(Usuario.objects.filter(nombre_usuario='diego').exists())
+        self.assertTrue(Usuario.objects.filter(correo='diego@partyears.test').exists())
 
-    def test_rechaza_nombre_o_correo_de_otra_cuenta(self):
-        r = self._patch(nombre_usuario='MARIANA')
-        self.assertEqual(r.status_code, 409)
-        self.assertIn('nombre_usuario', r.json()['detalles'])
-        r = self._patch(correo='mariana@partyears.test')
+    def test_rechaza_el_correo_de_otra_cuenta(self):
+        r = self._patch(correo='Mariana@partyears.test')
         self.assertEqual(r.status_code, 409)
         self.assertIn('correo', r.json()['detalles'])
 
     def test_rechaza_datos_invalidos_sin_cambiar_nada(self):
-        r = self._patch(nombre_usuario='', correo='no-es-correo', contrasena_nueva='corta',
-                        confirmacion='otra')
+        r = self._patch(correo='no-es-correo', contrasena_nueva='corta', confirmacion='otra')
         self.assertEqual(r.status_code, 400)
-        self.assertEqual(set(r.json()['detalles']),
-                         {'nombre_usuario', 'correo', 'contrasena_nueva', 'confirmacion'})
+        self.assertEqual(set(r.json()['detalles']), {'correo', 'contrasena_nueva', 'confirmacion'})
         self.assertEqual(self._login('diego@partyears.test', 'segura12345').status_code, 200)
 
     def test_cambiar_contrasena_cierra_las_demas_sesiones_y_conserva_la_actual(self):

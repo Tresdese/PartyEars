@@ -5,7 +5,7 @@ import '../../../core/network/api_config.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/red.dart';
 
-/// Cambia nombre de usuario, correo o contraseña. Devuelve true al guardar.
+/// Cambia correo o contraseña. El nombre de usuario no cambia (contrato 2.5). Devuelve true al guardar.
 class EditarPerfilScreen extends StatefulWidget {
     const EditarPerfilScreen({super.key});
 
@@ -15,7 +15,7 @@ class EditarPerfilScreen extends StatefulWidget {
 
 class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
     final _campos = {
-        for (final c in ['nombre_usuario', 'correo', 'contrasena_nueva', 'confirmacion', 'contrasena_actual'])
+        for (final c in ['correo', 'contrasena_nueva', 'confirmacion', 'contrasena_actual'])
             c: TextEditingController(),
     };
     Map<String, dynamic> _perfil = {};
@@ -43,7 +43,6 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
         try {
             final perfil = await Red.instancia.api.get(Servicio.auth, '/perfil') as Map<String, dynamic>;
             if (!mounted) return;
-            _campos['nombre_usuario']!.text = perfil['nombre_usuario'] as String? ?? '';
             _campos['correo']!.text = perfil['correo'] as String? ?? '';
             setState(() {
                 _perfil = perfil;
@@ -57,12 +56,10 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
     }
 
     Future<void> _guardar() async {
-        String texto(String c) => _campos[c]!.text.trim();
-        // Only what changed: an unchanged field must not trip the duplicate check of another one.
+        final correo = _campos['correo']!.text.trim();
         final cuerpo = <String, dynamic>{
             'contrasena_actual': _campos['contrasena_actual']!.text,
-            if (texto('nombre_usuario') != _perfil['nombre_usuario']) 'nombre_usuario': texto('nombre_usuario'),
-            if (texto('correo').toLowerCase() != _perfil['correo']) 'correo': texto('correo'),
+            if (correo.toLowerCase() != _perfil['correo']) 'correo': correo,
             if (_campos['contrasena_nueva']!.text.isNotEmpty) ...{
                 'contrasena_nueva': _campos['contrasena_nueva']!.text,
                 'confirmacion': _campos['confirmacion']!.text,
@@ -79,8 +76,6 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
         });
         try {
             await Red.instancia.api.patch(Servicio.auth, '/perfil', cuerpo: cuerpo);
-            // A fresh access token carries the new username to the other services.
-            await Red.instancia.api.renovarSesion();
             if (!mounted) return;
             _avisar('Perfil actualizado.');
             Navigator.of(context).pop(true);
@@ -124,7 +119,12 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
                             child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                    _campo('nombre_usuario', 'Nombre de usuario'),
+                                    TextFormField(
+                                        initialValue: _perfil['nombre_usuario'] as String? ?? '',
+                                        enabled: false,
+                                        decoration: const InputDecoration(labelText: 'Nombre de usuario (no se puede cambiar)'),
+                                    ),
+                                    const SizedBox(height: 12),
                                     _campo('correo', 'Correo electrónico', teclado: TextInputType.emailAddress),
                                     const SizedBox(height: 12),
                                     Text('Deja la contraseña nueva vacía para conservar la actual.',
