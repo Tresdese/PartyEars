@@ -70,6 +70,10 @@ de música se montan de solo lectura. Las bases, Redis y RabbitMQ siguen en sus 
 
 Se usa uno u otro, no los dos: ocupan los mismos puertos.
 
+La imagen instala las versiones exactas de `partyears-backend/requirements.lock`. Después de
+cambiar `requirements.txt`, se regenera con las versiones del venv ya probado:
+`venv/bin/pip freeze`, solo con los paquetes que pide `requirements.txt` y sus dependencias.
+
 ```bash
 systemctl --user disable --now partyears.target   # detiene también Caddy (PartOf)
 docker compose -f despliegue/docker-compose.yml up -d --build
