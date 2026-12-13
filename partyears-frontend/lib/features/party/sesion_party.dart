@@ -191,6 +191,9 @@ class SesionParty extends ChangeNotifier {
     String? _recursoReintento;
 
     /// CU-11 en modo compartido. Devuelve el mensaje para el usuario.
+    /// Confirmación de CU-11; la pantalla la muestra en el botón en lugar de un aviso.
+    static const mensajeAgregada = 'Canción agregada a la cola';
+
     Future<String> agregar(String recursoAudioId) async {
         // Same key when retrying the same song after a network failure (contract 1.6): the
         // first try may have reached the server, and the song must not be added twice.
@@ -198,7 +201,7 @@ class SesionParty extends ChangeNotifier {
         try {
             _aplicarCola(await colaService.agregar(_party.id, recursoAudioId, clave: clave));
             _recursoReintento = null;
-            return 'Canción agregada a la cola';
+            return mensajeAgregada;
         } on ApiException catch (e) {
             _recursoReintento = e.esDeRed ? recursoAudioId : null;
             _claveAgregar = e.esDeRed ? e.idempotencyKey : null;

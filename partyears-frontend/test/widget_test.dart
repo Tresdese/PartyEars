@@ -365,7 +365,7 @@ void main() {
                 await tester.tap(find.byTooltip('Agregar a mi cola').first);
                 await tester.pump(const Duration(seconds: 1));
                 await tester.pump();
-                expect(find.textContaining('se agregó a tu cola'), findsOneWidget);
+                expect(find.byIcon(Icons.check), findsOneWidget); // a check on the button instead of a notice
                 expect(find.textContaining('Mi cola ('), findsOneWidget);
                 expect(find.textContaining('Únete a una party'), findsNothing);
             }
