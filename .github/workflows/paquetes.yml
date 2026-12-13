@@ -19,7 +19,27 @@ defaults:
     working-directory: partyears-frontend
 
 jobs:
-  linux-android:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Dependencias de Linux
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev libsecret-1-dev libjsoncpp-dev
+      - name: Linux
+        run: |
+          flutter build linux --release $DEFINES
+          tar -czf PartyEars-linux-x64.tar.gz -C build/linux/x64/release bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: partyears-frontend/PartyEars-linux-x64.tar.gz
+
+  android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,28 +52,20 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - name: Dependencias de Linux
-        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev libsecret-1-dev libjsoncpp-dev
       - name: Llave fija para firmar el APK
         env:
           LLAVE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
         # Without it every run signs with a new key, and Android refuses to update over the old APK.
         run: |
           if [ -n "$LLAVE" ]; then mkdir -p ~/.android && echo "$LLAVE" | base64 -d > ~/.android/debug.keystore; fi
-      - name: Linux
-        run: |
-          flutter build linux --release $DEFINES
-          tar -czf PartyEars-linux-x64.tar.gz -C build/linux/x64/release bundle
       - name: Android
         run: |
           flutter build apk --release $DEFINES
           cp build/app/outputs/flutter-apk/app-release.apk PartyEars-android.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-android
-          path: |
-            partyears-frontend/PartyEars-linux-x64.tar.gz
-            partyears-frontend/PartyEars-android.apk
+          name: android
+          path: partyears-frontend/PartyEars-android.apk
 
   windows:
     runs-on: windows-latest
@@ -78,7 +90,7 @@ jobs:
 
   release:
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging'
-    needs: [linux-android, windows]
+    needs: [linux, android, windows]
     concurrency: release-${{ github.ref }}
     runs-on: ubuntu-latest
     permissions:
