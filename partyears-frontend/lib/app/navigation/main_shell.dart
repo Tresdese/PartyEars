@@ -480,6 +480,15 @@ class _TopBar extends StatelessWidget {
     Widget build(BuildContext context) {
         final compact = isCompact(context);
         final code = partyCode;
+        final campana = IconButton(
+            tooltip: 'Invitaciones y solicitudes',
+            onPressed: onAmigos,
+            style: IconButton.styleFrom(
+                side: const BorderSide(color: AppColors.border),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10),),
+            ),
+            icon: _ConPendientes(amigos: amigos, child: const Icon(Icons.notifications_none, size: 20)),
+        );
         return Container(
             height: compact ? 64 : 80,
             padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 36),
@@ -514,13 +523,15 @@ class _TopBar extends StatelessWidget {
                         ),
                         const SizedBox(width: 12),
                     ],
-                    if (compact)
+                    if (compact) ...[
+                        campana,
+                        const SizedBox(width: 4),
                         IconButton(
                             tooltip: 'Cerrar sesión',
                             onPressed: onLogout,
                             icon: const Icon(Icons.logout, size: 20, color: AppColors.muted),
-                        )
-                    else ...[
+                        ),
+                    ] else ...[
                         _Pill(
                             color: AppColors.success.withValues(alpha: 0.08),
                             child: const Row(
@@ -535,15 +546,7 @@ class _TopBar extends StatelessWidget {
                             ),
                         ),
                         const SizedBox(width: 12),
-                        IconButton(
-                            tooltip: 'Invitaciones y solicitudes',
-                            onPressed: onAmigos,
-                            style: IconButton.styleFrom(
-                                side: const BorderSide(color: AppColors.border),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10),),
-                            ),
-                            icon: _ConPendientes(amigos: amigos, child: const Icon(Icons.notifications_none, size: 20)),
-                        ),
+                        campana,
                         const SizedBox(width: 12),
                         _Avatar(usuario: usuario),
                     ],

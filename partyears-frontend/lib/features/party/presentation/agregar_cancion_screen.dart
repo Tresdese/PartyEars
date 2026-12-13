@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../music/data/catalogo_service.dart';
+import '../sesion_party.dart';
 
 /// P-06: buscar en el catálogo y agregar una variante disponible a la cola de la party (CU-11).
 class AgregarCancionScreen extends StatefulWidget {
@@ -28,6 +29,8 @@ class _AgregarCancionScreenState extends State<AgregarCancionScreen> {
     String? _error;
     bool _buscando = false;
     String? _agregando;
+    String? _agregada;
+    Timer? _palomita;
     Timer? _espera;
     int _busqueda = 0;
 
@@ -40,6 +43,7 @@ class _AgregarCancionScreenState extends State<AgregarCancionScreen> {
     @override
     void dispose() {
         _espera?.cancel();
+        _palomita?.cancel();
         super.dispose();
     }
 
@@ -74,7 +78,16 @@ class _AgregarCancionScreenState extends State<AgregarCancionScreen> {
         final mensaje = await widget.agregar(variante.recursoAudioId);
         if (!mounted) return;
         setState(() => _agregando = null);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensaje)));
+        if (mensaje != SesionParty.mensajeAgregada) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensaje)));
+            return;
+        }
+        // A check on the button for a second instead of a notice that covers the screen.
+        setState(() => _agregada = variante.recursoAudioId);
+        _palomita?.cancel();
+        _palomita = Timer(const Duration(seconds: 1), () {
+            if (mounted) setState(() => _agregada = null);
+        });
     }
 
     @override
@@ -105,7 +118,9 @@ class _AgregarCancionScreenState extends State<AgregarCancionScreen> {
                                 trailing: variante.disponible
                                     ? FilledButton(
                                         onPressed: _agregando == null ? () => _agregar(variante) : null,
-                                        child: const Text('Agregar a la cola'),
+                                        child: _agregada == variante.recursoAudioId
+                                            ? const Icon(Icons.check, semanticLabel: SesionParty.mensajeAgregada)
+                                            : const Text('Agregar a la cola'),
                                     )
                                     : const Text('No disponible', style: TextStyle(color: AppColors.muted)),
                             ),

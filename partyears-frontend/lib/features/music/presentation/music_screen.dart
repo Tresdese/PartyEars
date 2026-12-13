@@ -86,12 +86,15 @@ class _MusicScreenState extends State<MusicScreen> {
         }
     }
 
-    Future<void> _agregar(VarianteAudio variante, {required bool reproducir}) async {
+    /// True when it was added. Success shows on the button itself and in the mini player, not as
+    /// a notice: one covered the play button right after adding. Errors still get a notice.
+    Future<bool> _agregar(VarianteAudio variante, {required bool reproducir}) async {
         final mensaje = await widget.controlador.agregar(variante.recursoAudioId, reproducirSiNoSuena: reproducir);
-        if (!mounted) return;
-        final texto = mensaje ?? widget.controlador.error;
+        if (!mounted) return false;
+        final error = widget.controlador.error;
         widget.controlador.error = null;
-        if (texto != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texto)));
+        if (mensaje == null && error != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+        return mensaje != null;
     }
 
     void _abrirCola() {
@@ -241,8 +244,8 @@ class _SongRow extends StatefulWidget {
 
     final CancionCatalogo cancion;
     final bool puedeAgregar;
-    final ValueChanged<VarianteAudio> onAgregar;
-    final ValueChanged<VarianteAudio> onReproducir;
+    final Future<bool> Function(VarianteAudio) onAgregar;
+    final Future<bool> Function(VarianteAudio) onReproducir;
 
     @override
     State<_SongRow> createState() => _SongRowState();
@@ -250,6 +253,23 @@ class _SongRow extends StatefulWidget {
 
 class _SongRowState extends State<_SongRow> {
     bool _instrumental = false;
+    bool _agregada = false;
+    Timer? _palomita;
+
+    @override
+    void dispose() {
+        _palomita?.cancel();
+        super.dispose();
+    }
+
+    Future<void> _agregar(VarianteAudio variante) async {
+        if (!await widget.onAgregar(variante) || !mounted) return;
+        setState(() => _agregada = true);
+        _palomita?.cancel();
+        _palomita = Timer(const Duration(seconds: 1), () {
+            if (mounted) setState(() => _agregada = false);
+        });
+    }
 
     @override
     Widget build(BuildContext context) {
@@ -295,13 +315,13 @@ class _SongRowState extends State<_SongRow> {
                             icon: const Icon(Icons.play_arrow, size: 18),
                         ),
                         IconButton(
-                            tooltip: 'Agregar a mi cola',
-                            onPressed: () => widget.onAgregar(variante),
+                            tooltip: _agregada ? 'Agregada' : 'Agregar a mi cola',
+                            onPressed: () => _agregar(variante),
                             style: IconButton.styleFrom(
                                 backgroundColor: const Color(0xFF2A2440),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                             ),
-                            icon: const Icon(Icons.add, size: 18),
+                            icon: Icon(_agregada ? Icons.check : Icons.add, size: 18),
                         ),
                     ],
                 ],

@@ -161,7 +161,12 @@ void main() {
             await tester.pump();
             await tester.pump();
             expect(agregadas, ['r1']);
-            expect(find.text('Canción agregada a la cola'), findsOneWidget);
+            // A check on the button for a second, not a notice.
+            expect(find.byType(SnackBar), findsNothing);
+            expect(find.byIcon(Icons.check), findsOneWidget);
+            await tester.pump(const Duration(seconds: 1));
+            expect(find.byIcon(Icons.check), findsNothing);
+            expect(find.text('Agregar a la cola'), findsOneWidget);
 
             await tester.enterText(find.byType(TextField), 'zzz');
             await tester.pump(const Duration(milliseconds: 350));

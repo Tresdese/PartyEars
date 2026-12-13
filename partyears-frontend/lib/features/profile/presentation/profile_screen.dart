@@ -197,6 +197,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           _SettingRow(
+            last: true,
             title: 'Retraso del altavoz',
             description: 'Súbelo si este dispositivo suena después que los demás '
                 'en una party (por ejemplo, con audífonos Bluetooth).',
@@ -216,12 +217,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ],
             ),
-          ),
-          const _SettingRow(
-            title: 'Idioma',
-            description: 'Idioma principal de la aplicación',
-            trailing: _ValuePill(value: 'Español', icon: Icons.language),
-            last: true,
           ),
         ],
       ),
@@ -299,35 +294,6 @@ class _PrefSwitch extends StatelessWidget {
       inactiveThumbColor: Colors.white,
       inactiveTrackColor: const Color(0xFF3B3B52),
       trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
-    );
-  }
-}
-
-class _ValuePill extends StatelessWidget {
-  const _ValuePill({required this.value, this.icon});
-
-  final String value;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppColors.background,
-        border: Border.all(color: AppColors.border),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(value, style: const TextStyle(fontSize: 12)),
-          if (icon != null) ...[
-            const SizedBox(width: 6),
-            Icon(icon, size: 16, color: AppColors.muted),
-          ],
-        ],
-      ),
     );
   }
 }
