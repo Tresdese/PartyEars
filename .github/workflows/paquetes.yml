@@ -38,7 +38,8 @@ jobs:
         image: postgres:17
         env:
           POSTGRES_USER: pruebas
-          POSTGRES_PASSWORD: pruebas
+          # No password at all: the database lives only for this job and listens only inside the runner.
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports: ['5432:5432']
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
     defaults:
@@ -49,7 +50,7 @@ jobs:
       DJANGO_SETTINGS_MODULE: config.settings.${{ matrix.servicio }}
       SECRET_KEY: solo-pruebas
       DB_USER: pruebas
-      DB_PASSWORD: pruebas
+      DB_PASSWORD: ''
       DB_HOST: 127.0.0.1
       AUTH_DB_PORT: 5432
       MUSIC_DB_PORT: 5432
