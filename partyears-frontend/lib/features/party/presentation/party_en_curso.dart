@@ -12,6 +12,7 @@ import '../data/party_models.dart';
 import '../sesion_party.dart';
 import 'agregar_cancion_screen.dart';
 import 'chat_screen.dart';
+import '../../../core/widgets/aviso.dart';
 
 /// Pantalla de una party en curso (T-55): canción, cola, participantes y conexión.
 class PartyEnCurso extends StatefulWidget {
@@ -99,7 +100,7 @@ class _PartyEnCursoState extends State<PartyEnCurso> {
     }
 
     void _mostrar(String mensaje) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensaje)));
+        if (mounted) avisar(context, mensaje);
     }
 
     void _abrirCatalogo() {

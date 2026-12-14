@@ -162,7 +162,7 @@ void main() {
             await tester.pump();
             expect(agregadas, ['r1']);
             // A check on the button for a second, not a notice.
-            expect(find.byType(SnackBar), findsNothing);
+            expect(find.byTooltip('Cerrar'), findsNothing);
             expect(find.byIcon(Icons.check), findsOneWidget);
             await tester.pump(const Duration(seconds: 1));
             expect(find.byIcon(Icons.check), findsNothing);

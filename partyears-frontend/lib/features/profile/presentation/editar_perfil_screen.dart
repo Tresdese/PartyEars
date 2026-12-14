@@ -4,6 +4,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/red.dart';
+import '../../../core/widgets/aviso.dart';
 
 /// Cambia correo o contraseña. El nombre de usuario no cambia (contrato 2.5). Devuelve true al guardar.
 class EditarPerfilScreen extends StatefulWidget {
@@ -37,7 +38,7 @@ class _EditarPerfilScreenState extends State<EditarPerfilScreen> {
         super.dispose();
     }
 
-    void _avisar(String mensaje) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensaje)));
+    void _avisar(String mensaje) => avisar(context, mensaje);
 
     Future<void> _cargar() async {
         try {

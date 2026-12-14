@@ -7,6 +7,7 @@ import '../../party/sincronizacion.dart';
 import '../../queue/mi_cola.dart';
 import '../../stats/presentation/estadisticas_screen.dart';
 import 'editar_perfil_screen.dart';
+import '../../../core/widgets/aviso.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.usuario, this.onPerfilActualizado});
@@ -33,9 +34,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    avisar(context, message);
   }
 
   void _updatePreference(VoidCallback change) {

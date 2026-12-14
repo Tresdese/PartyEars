@@ -4,6 +4,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common.dart';
 import '../../party/sesion_party.dart';
 import '../sesion_voz.dart';
+import '../../../core/widgets/aviso.dart';
 
 /// Sala de voz de la party (P-05B, RF-27 a RF-29). La voz sigue abierta al volver a la party;
 /// se cierra al salir de la sala o de la party.
@@ -94,7 +95,7 @@ class VoiceScreen extends StatelessWidget {
 
     Future<void> _restringir(BuildContext context, SesionVoz voz, String id, String tipo, bool activar) async {
         final mensaje = await voz.restringir(id, tipo, activar: activar);
-        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensaje)));
+        if (context.mounted) avisar(context, mensaje);
     }
 }
 

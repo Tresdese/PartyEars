@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common.dart';
 import '../amigos_controlador.dart';
 import '../data/amigos_service.dart';
+import '../../../core/widgets/aviso.dart';
 
 /// Amigos: agregar por nombre, responder solicitudes y entrar a las parties a las que te invitan.
 class AmigosScreen extends StatefulWidget {
@@ -32,7 +33,7 @@ class _AmigosScreenState extends State<AmigosScreen> {
     }
 
     void _mostrar(String mensaje) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensaje)));
+        if (mounted) avisar(context, mensaje);
     }
 
     Future<void> _agregar() async {
@@ -223,7 +224,7 @@ class _InvitarAmigosState extends State<_InvitarAmigos> {
                                     nombreParty: widget.nombreParty);
             if (mounted) setState(() => _invitados.add(amigo.usuarioId));
         } on ApiException {
-            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo invitar a ${amigo.nombre}')));
+            if (mounted) avisar(context, 'No se pudo invitar a ${amigo.nombre}');
         }
     }
 

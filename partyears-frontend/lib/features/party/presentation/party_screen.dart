@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/network/api_exception.dart';
 import '../data/party_models.dart';
 import 'party_en_curso.dart';
+import '../../../core/widgets/aviso.dart';
 
 class PartyScreen extends StatefulWidget {
     const PartyScreen({
@@ -51,7 +52,7 @@ class _PartyScreenState extends State<PartyScreen> {
     }
 
     void _showMessage(String message) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+        avisar(context, message);
     }
 
     Future<void> _join() async {

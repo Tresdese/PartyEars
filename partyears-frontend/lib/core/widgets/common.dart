@@ -2,14 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
+import 'aviso.dart';
 
 bool isCompact(BuildContext context) => MediaQuery.sizeOf(context).width < 700;
 
 void copyPartyCode(BuildContext context, String code) {
   Clipboard.setData(ClipboardData(text: code));
-  ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(content: Text('Código copiado')),
-  );
+  avisar(context, 'Código copiado');
 }
 
 class AppLogo extends StatelessWidget {
