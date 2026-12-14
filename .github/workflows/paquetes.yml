@@ -154,7 +154,6 @@ jobs:
           flutter build windows --release $env:DEFINES.Split(' ')
           # The Visual C++ runtime next to the exe: without it the app does not open on a PC that never installed it.
           Copy-Item C:\Windows\System32\msvcp140.dll, C:\Windows\System32\vcruntime140.dll, C:\Windows\System32\vcruntime140_1.dll build\windows\x64\runner\Release\
-          Compress-Archive build\windows\x64\runner\Release\* PartyEars-windows-x64.zip
       - name: Instalador
         shell: pwsh
         run: |
@@ -165,9 +164,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: |
-            partyears-frontend/PartyEars-windows-x64.zip
-            partyears-frontend/PartyEars-windows-x64-instalador.exe
+          path: partyears-frontend/PartyEars-windows-x64-instalador.exe
 
   release:
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging'

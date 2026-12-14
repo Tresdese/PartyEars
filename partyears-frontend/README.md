@@ -238,7 +238,10 @@ cp build/app/outputs/flutter-apk/app-release.apk PartyEars-android.apk
 ```powershell
 # Windows (PowerShell)
 flutter build windows --release --dart-define=PARTYEARS_SIMULADO=false --dart-define=PARTYEARS_HOST=https://tresdesevpn.ddns.net:8443
-Compress-Archive build\windows\x64\runner\Release\* PartyEars-windows-x64.zip
+# Junto al .exe, las DLL de Visual C++ (sin ellas no abre en una PC que nunca instaló el redistribuible)
+Copy-Item C:\Windows\System32\msvcp140.dll, C:\Windows\System32\vcruntime140.dll, C:\Windows\System32\vcruntime140_1.dll build\windows\x64\runner\Release\
+# Instalador (requiere Inno Setup 6): genera PartyEars-windows-x64-instalador.exe
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DVersion=1.0.0 windows\instalador.iss
 ```
 
 Al fusionar en `main`, GitHub Actions (`.github/workflows/paquetes.yml`) genera los tres paquetes y los publica como un *release* del repositorio; también se puede lanzar a mano desde la pestaña Actions. Para que cada APK se pueda instalar encima del anterior, todos deben firmarse con la misma llave: guarda tu `debug.keystore` como el secreto `ANDROID_DEBUG_KEYSTORE` del repositorio (en Windows: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.android\debug.keystore")) | gh secret set ANDROID_DEBUG_KEYSTORE`). Así los APK de GitHub y los de tu PC son la misma app.
@@ -246,7 +249,7 @@ Al fusionar en `main`, GitHub Actions (`.github/workflows/paquetes.yml`) genera 
 Para usarlos:
 
 - **Linux:** descomprimir y ejecutar `bundle/partyears_frontend`. El equipo necesita `libmpv2`, `libsecret-1-0`, `libjsoncpp` y GTK 3 (`sudo apt install libmpv2 libsecret-1-0 libjsoncpp26 libgtk-3-0`).
-- **Windows:** descomprimir y ejecutar `partyears_frontend.exe`. No necesita instalar nada más.
+- **Windows:** ejecutar `PartyEars-windows-x64-instalador.exe`. Instala solo para el usuario, sin pedir administrador, y crea el acceso en el menú Inicio. Como no está firmado, Windows muestra "Windows protegió tu PC": elegir *Más información* → *Ejecutar de todas formas*. Un instalador nuevo actualiza encima del anterior.
 - **Android:** copiar el APK al teléfono y abrirlo; Android pide permitir la instalación de fuentes desconocidas. El APK va firmado con la llave de depuración, así que sirve para instalarlo a mano, no para publicarlo en una tienda.
 
 El paquete de la app es `mx.uv.partyears`. Un teléfono con una compilación anterior (`com.example.partyears_frontend`) la ve como otra app: hay que desinstalar la vieja y volver a iniciar sesión.
