@@ -1,5 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'perfil.dart';
+
 class TokensGuardados {
     const TokensGuardados({
         required this.tokenAcceso,
@@ -33,9 +35,10 @@ class TokenStoreSeguro implements TokenStore {
 
     final FlutterSecureStorage _almacen;
 
-    static const _kAcceso = 'token_acceso';
-    static const _kRenovacion = 'token_renovacion';
-    static const _kExpira = 'expira_en';
+    // Per profile: two instances on one computer must not log each other in as someone else.
+    static String get _kAcceso => Perfil.clave('token_acceso');
+    static String get _kRenovacion => Perfil.clave('token_renovacion');
+    static String get _kExpira => Perfil.clave('expira_en');
 
     @override
     Future<TokensGuardados?> leer() async {
