@@ -6,6 +6,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../music/data/catalogo_service.dart';
 import '../sesion_party.dart';
+import '../../../core/widgets/aviso.dart';
 
 /// P-06: buscar en el catálogo y agregar una variante disponible a la cola de la party (CU-11).
 class AgregarCancionScreen extends StatefulWidget {
@@ -79,7 +80,7 @@ class _AgregarCancionScreenState extends State<AgregarCancionScreen> {
         if (!mounted) return;
         setState(() => _agregando = null);
         if (mensaje != SesionParty.mensajeAgregada) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensaje)));
+            avisar(context, mensaje);
             return;
         }
         // A check on the button for a second instead of a notice that covers the screen.

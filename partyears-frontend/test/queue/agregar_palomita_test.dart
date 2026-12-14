@@ -43,7 +43,7 @@ void main() {
             await tester.pump(const Duration(milliseconds: 20));
         }
         expect(find.byIcon(Icons.check), findsOneWidget);
-        expect(find.byType(SnackBar), findsNothing);
+        expect(find.byTooltip('Cerrar'), findsNothing);
 
         await tester.pump(const Duration(seconds: 1));
         await tester.pump();

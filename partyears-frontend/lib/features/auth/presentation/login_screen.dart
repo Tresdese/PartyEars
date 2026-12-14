@@ -10,6 +10,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common.dart';
 import '../../party/data/party_service.dart';
 import 'register_screen.dart';
+import '../../../core/widgets/aviso.dart';
 
 class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key});
@@ -79,8 +80,7 @@ Future<void> _cambiarServidor(BuildContext context) async {
   await PartyService.olvidar();
   await Red.instancia.cambiarServidor(elegido);
   if (context.mounted) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('Servidor: $elegido')));
+    avisar(context, 'Servidor: $elegido');
   }
 }
 
@@ -308,8 +308,7 @@ class _LoginFormState extends State<_LoginForm> {
   }
 
   void _showPending(BuildContext context, String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    avisar(context, message);
   }
 
   // CU-02: api_client keeps the tokens of a successful /login, so here only navigate.

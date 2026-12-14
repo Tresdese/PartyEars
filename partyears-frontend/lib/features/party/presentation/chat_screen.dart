@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/party_models.dart';
 import '../sesion_party.dart';
+import '../../../core/widgets/aviso.dart';
 
 /// Chat de la party (P-05A, RF-26).
 class ChatScreen extends StatefulWidget {
@@ -46,7 +47,7 @@ class _ChatScreenState extends State<ChatScreen> {
         setState(() => _enviando = false);
         // Only if unchanged: whatever was typed while sending was never sent.
         if (error != null) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+            avisar(context, error);
         } else if (_texto.text == enviado) {
             _texto.clear();
         }

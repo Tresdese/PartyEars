@@ -6,6 +6,7 @@ import '../../../core/network/api_config.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/red.dart';
 import 'login_screen.dart';
+import '../../../core/widgets/aviso.dart';
 
 class RegisterScreen extends StatefulWidget {
     const RegisterScreen({super.key});
@@ -50,7 +51,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             if (!mounted) return;
             setState(() => _errores = e.detalles ?? {});
             if (e.detalles == null) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.mensaje)));
+                avisar(context, e.mensaje);
             }
         } finally {
             if (mounted) setState(() => _enviando = false);

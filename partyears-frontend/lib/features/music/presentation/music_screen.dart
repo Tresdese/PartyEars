@@ -8,6 +8,7 @@ import '../../../core/widgets/common.dart';
 import '../../queue/mi_cola.dart';
 import '../../queue/presentation/queue_screen.dart';
 import '../data/catalogo_service.dart';
+import '../../../core/widgets/aviso.dart';
 
 /// Catálogo (RF-03): búsqueda por título o artista, de 20 en 20, y aportación a la cola
 /// individual (RF-05) con la variante elegida (RF-25).
@@ -93,7 +94,7 @@ class _MusicScreenState extends State<MusicScreen> {
         if (!mounted) return false;
         final error = widget.controlador.error;
         widget.controlador.error = null;
-        if (mensaje == null && error != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+        if (mensaje == null && error != null) avisar(context, error);
         return mensaje != null;
     }
 

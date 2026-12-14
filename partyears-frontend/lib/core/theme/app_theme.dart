@@ -29,13 +29,6 @@ class AppTheme {
     );
     return ThemeData(
       useMaterial3: true,
-      // Floating above the mini player (68 px) instead of over it: a notice used to cover its
-      // play button right after adding a song.
-      snackBarTheme: const SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
-        insetPadding: EdgeInsets.fromLTRB(16, 0, 16, 80),
-        showCloseIcon: true,
-      ),
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.primary,
         brightness: Brightness.dark,

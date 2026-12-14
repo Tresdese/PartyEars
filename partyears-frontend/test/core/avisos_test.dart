@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:partyears_frontend/core/theme/app_theme.dart';
+import 'package:partyears_frontend/core/widgets/aviso.dart';
 
 void main() {
-    testWidgets('un aviso no tapa el botón de play de la barra inferior', (tester) async {
-        var reproducido = false;
+    Future<BuildContext> abrir(WidgetTester tester, VoidCallback alReproducir) async {
         await tester.pumpWidget(MaterialApp(
             theme: AppTheme.dark,
             home: Scaffold(
@@ -13,19 +13,43 @@ void main() {
                     // Same height as the mini player of the shell.
                     SizedBox(height: 68, child: Center(child: IconButton(
                         icon: const Icon(Icons.play_arrow),
-                        onPressed: () => reproducido = true,
+                        onPressed: alReproducir,
                     ))),
                 ]),
             ),
         ));
-        final contexto = tester.element(find.byType(Column));
-        ScaffoldMessenger.of(contexto).showSnackBar(
-            const SnackBar(content: Text('Agregada a tu cola')));
-        await tester.pumpAndSettle();
+        return tester.element(find.byType(Column));
+    }
 
-        expect(find.text('Agregada a tu cola'), findsOneWidget);
+    testWidgets('el aviso sale arriba, no tapa el play y se cierra solo', (tester) async {
+        var reproducido = false;
+        final contexto = await abrir(tester, () => reproducido = true);
+
+        avisar(contexto, 'Código copiado');
+        await tester.pump();
+
+        expect(find.text('Código copiado'), findsOneWidget);
+        expect(tester.getTopLeft(find.text('Código copiado')).dy, lessThan(100));
         await tester.tap(find.byIcon(Icons.play_arrow));
         expect(reproducido, isTrue);
-        expect(find.byIcon(Icons.close), findsOneWidget);
+
+        await tester.pump(const Duration(seconds: 4));
+        expect(find.text('Código copiado'), findsNothing);
+    });
+
+    testWidgets('uno a la vez, con botón de cerrar y de acción', (tester) async {
+        var unido = false;
+        final contexto = await abrir(tester, () {});
+
+        avisar(contexto, 'Primero');
+        avisar(contexto, 'Ana te invitó', accion: 'Unirse', alPulsar: () => unido = true);
+        await tester.pump();
+        expect(find.text('Primero'), findsNothing);
+        expect(find.byTooltip('Cerrar'), findsOneWidget);
+
+        await tester.tap(find.text('Unirse'));
+        await tester.pump();
+        expect(unido, isTrue);
+        expect(find.text('Ana te invitó'), findsNothing);
     });
 }

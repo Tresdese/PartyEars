@@ -20,6 +20,7 @@ import '../../features/party/presentation/party_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/queue/mi_cola.dart';
 import '../../features/queue/presentation/queue_screen.dart';
+import '../../core/widgets/aviso.dart';
 
 class MainShell extends StatefulWidget {
     const MainShell({super.key});
@@ -63,11 +64,9 @@ class _MainShellState extends State<MainShell> {
     // Only outside a party: inside one, joining another would need leaving first.
     void _avisarInvitacion(InvitacionParty invitacion) {
         if (!mounted || _party != null) return;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('${invitacion.de} te invitó a ${invitacion.nombreParty}'),
-            duration: const Duration(seconds: 10),
-            action: SnackBarAction(label: 'Unirse', onPressed: () => unawaited(_unirseInvitado(invitacion))),
-        ));
+        avisar(context, '${invitacion.de} te invitó a ${invitacion.nombreParty}',
+            duracion: const Duration(seconds: 10),
+            accion: 'Unirse', alPulsar: () => unawaited(_unirseInvitado(invitacion)));
     }
 
     Future<void> _unirseInvitado(InvitacionParty invitacion) async {
@@ -75,7 +74,7 @@ class _MainShellState extends State<MainShell> {
             await _unirsePorAmigo(invitacion.codigo);
             await _amigos.descartar(invitacion);
         } on ApiException catch (e) {
-            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.mensaje)));
+            if (mounted) avisar(context, e.mensaje);
         }
     }
 
@@ -154,7 +153,7 @@ class _MainShellState extends State<MainShell> {
             _party = null;
             _selectedIndex = 0;
         });
-        if (mensaje != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensaje)));
+        if (mensaje != null) avisar(context, mensaje);
     }
 
     static const List<({String? section, String label, IconData icon})> _items = [

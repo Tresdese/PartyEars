@@ -4,6 +4,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common.dart';
 import '../../party/data/cola_models.dart';
 import '../mi_cola.dart';
+import '../../../core/widgets/aviso.dart';
 
 /// Cola individual (CU-25 y RF-05): canción actual, controles y pendientes en orden.
 class QueueScreen extends StatefulWidget {
@@ -34,7 +35,7 @@ class _QueueScreenState extends State<QueueScreen> {
         final mensaje = _c.error;
         if (mensaje == null || !mounted) return;
         _c.error = null;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mensaje)));
+        avisar(context, mensaje);
     }
 
     Future<void> _retirar(ElementoCola elemento) async {
