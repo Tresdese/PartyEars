@@ -25,6 +25,11 @@ LATIDO_S = 5
 RENOVAR_S = 240  # The access token lives 5 minutes (contract 1.3).
 PAUSA_CONSULTAS_S = (3, 7)
 AGREGAR_CADA_S = 10
+# RNF-02 asks for at least 100 measurements per operation type: one login every 5 s while the 20
+# clients stay connected gives about 350 in 30 min. It waits out the minute after the start, when
+# the 20 simultaneous logins already used the throttle of 20 per minute per IP.
+LOGIN_CADA_S = 5
+LOGIN_ESPERA_INICIAL_S = 65
 META_RESPUESTA_MS = 2000
 META_PROPAGACION_MS = 1000
 # SystemRandom instead of random: SonarCloud flags random (S2245), though here it only spaces out
@@ -66,10 +71,11 @@ class Cliente:
         self.ws = None
         self.cerrando = False
 
-    async def pedir(self, metodo, ruta, operacion, cuerpo=None, autenticado=True, esperado=(200,)):
+    async def pedir(self, metodo, ruta, operacion, cuerpo=None, autenticado=True, esperado=(200,),
+                    token=None):
         cabeceras = {'Idempotency-Key': str(uuid.uuid4())}
         if autenticado:
-            cabeceras['Authorization'] = f'Bearer {self.token}'
+            cabeceras['Authorization'] = f'Bearer {token or self.token}'
         inicio = ahora_ms()
         try:
             async with self.sesion.request(metodo, f'{self.servidor}{ruta}', json=cuerpo,
@@ -94,14 +100,18 @@ class Cliente:
             return None, None
 
     async def entrar(self):
-        await self.pedir('POST', '/api/v1/auth/registro', 'auth.registro', autenticado=False,
-                         esperado=(201, 409), cuerpo={
-                             'nombre_usuario': self.nombre, 'correo': f'{self.nombre}@prueba.local',
-                             'contrasena': CONTRASENA, 'confirmacion': CONTRASENA})
-        estado, datos = await self.pedir(
-            'POST', '/api/v1/auth/login', 'auth.login', autenticado=False,
-            cuerpo={'correo': f'{self.nombre}@prueba.local', 'contrasena': CONTRASENA},
-        )
+        # Its own name instead of auth.login: 20 logins in the same instant is a separate case
+        # (see README), not the response time of a login during the session.
+        estado, datos = await self.iniciar_sesion('auth.login_simultaneo')
+        if estado == 401:
+            # Only the first run registers: registro allows 20 per hour per IP, and every request
+            # counts, even a 409 for an account that already exists.
+            await self.pedir('POST', '/api/v1/auth/registro', 'auth.registro', autenticado=False,
+                             esperado=(201,), cuerpo={
+                                 'nombre_usuario': self.nombre,
+                                 'correo': f'{self.nombre}@prueba.local',
+                                 'contrasena': CONTRASENA, 'confirmacion': CONTRASENA})
+            estado, datos = await self.iniciar_sesion('auth.login_simultaneo')
         if estado != 200:
             raise RuntimeError(f'{self.nombre} no pudo iniciar sesión: {estado} {datos}')
         self.token, self.renovacion = datos['token_acceso'], datos['token_renovacion']
@@ -111,6 +121,21 @@ class Cliente:
         if estado == 200 and actual:
             await self.pedir('POST', f'/api/v1/party/parties/{actual["id"]}/salir', 'party.salir',
                              esperado=(200, 204))
+
+    async def iniciar_sesion(self, operacion):
+        return await self.pedir(
+            'POST', '/api/v1/auth/login', operacion, autenticado=False,
+            cuerpo={'correo': f'{self.nombre}@prueba.local', 'contrasena': CONTRASENA},
+        )
+
+    async def medir_login(self):
+        """Un login aparte, como desde otro dispositivo; su sesión se cierra enseguida."""
+        estado, datos = await self.iniciar_sesion('auth.login')
+        if estado == 200:
+            # Closed right away instead of left open: 350 sessions per run would pile up in auth.
+            await self.pedir('POST', '/api/v1/auth/logout', 'auth.logout', esperado=(204,),
+                             cuerpo={'token_renovacion': datos['token_renovacion']},
+                             token=datos['token_acceso'])
 
     async def renovar(self):
         estado, datos = await self.pedir(
@@ -152,8 +177,11 @@ class Cliente:
             self.medidas.error('ws.envio', ('socket cerrado', self.ws.close_code))
             return False
 
-    async def latir(self, fin):
-        while time.monotonic() < fin:
+    async def latir(self):
+        # Until the socket closes instead of until the timed work ends: waiting out the last
+        # queries and draining events takes ~15 s, and without heartbeats the server marked
+        # everyone disconnected and finalized the party before the host could (4009).
+        while not self.cerrando:
             if not await self.enviar({'tipo': 'latido'}):
                 return
             await asyncio.sleep(LATIDO_S)
@@ -203,6 +231,13 @@ class Cliente:
             if estado != 201:
                 # Dropped instead of kept: a change whose POST failed never produces an event.
                 del self.medidas.envios[version]
+
+
+async def logins_seguidos(clientes, fin):
+    await asyncio.sleep(LOGIN_ESPERA_INICIAL_S)
+    while time.monotonic() < fin:
+        await AZAR.choice(clientes).medir_login()
+        await asyncio.sleep(LOGIN_CADA_S)
 
 
 def percentil(valores, p):
@@ -262,6 +297,10 @@ def informe(medidas, args, inicio, duracion_s):
         '|---|---|---|---|---|---|',
         *filas,
     ]
+    pocas = [op for op, valores in sorted(medidas.respuestas.items()) if len(valores) < 100]
+    if pocas:
+        lineas += ['', f'Con menos de 100 mediciones (RNF-02 pide al menos 100 por tipo): '
+                       f'{", ".join(pocas)}.']
     if medidas.errores:
         lineas += ['', '## Errores', '']
         for operacion, detalles in sorted(medidas.errores.items()):
@@ -302,11 +341,12 @@ async def principal(args):
         fin = time.monotonic() + args.minutos * 60
         comienzo = time.monotonic()
         # Listening has no end of its own: it is cancelled once the timed work is over.
-        escuchas = [asyncio.ensure_future(c.escuchar(c is anfitrion)) for c in clientes]
+        escuchas = [asyncio.ensure_future(t) for c in clientes
+                    for t in (c.escuchar(c is anfitrion), c.latir())]
         anfitrion.recursos = await anfitrion.recursos_disponibles()
-        trabajos = [anfitrion.agregar_seguido(party['id'], fin)]
+        trabajos = [anfitrion.agregar_seguido(party['id'], fin), logins_seguidos(clientes, fin)]
         for c in clientes:
-            trabajos += [c.latir(fin), c.renovar_seguido(fin), c.consultar(party['id'], fin)]
+            trabajos += [c.renovar_seguido(fin), c.consultar(party['id'], fin)]
         await asyncio.gather(*trabajos)
         duracion = time.monotonic() - comienzo
         await asyncio.sleep(DRENAJE_S)

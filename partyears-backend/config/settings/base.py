@@ -132,7 +132,8 @@ if os.environ.get('REDIS_URL'):
     CHANNEL_LAYERS = {'default': {'BACKEND': 'channels_redis.core.RedisChannelLayer',
                                   'CONFIG': {'hosts': [{'address': os.environ['REDIS_URL'],
                                                         'socket_timeout': 15}]}}}
-    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+    # One client per process instead of one per request: see config/cache.py.
+    CACHES = {'default': {'BACKEND': 'config.cache.RedisCacheCompartida',
                           'LOCATION': os.environ['REDIS_URL']}}
 else:
     CHANNEL_LAYERS = {'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer'}}
