@@ -14,6 +14,10 @@ x-servicio: &servicio
     dockerfile: partyears-backend/Dockerfile
   network_mode: host
   restart: always
+  logging: &registro
+    # Docker keeps container logs without limit by default: 24 containers would fill the disk.
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
   volumes:
     - ../partyears-backend/.env:/app/partyears-backend/.env:ro
     - ../partyears-backend/claves:/app/partyears-backend/claves:ro
@@ -113,6 +117,12 @@ services:
     image: caddy:2
     network_mode: host
     restart: always
+    logging: *registro
+    # The host user instead of root: the CA folder is its own (0700), and files root wrote there
+    # would break Caddy under systemd if we ever go back to it.
+    user: "1000:1000"
+    environment:
+      XDG_CONFIG_HOME: /tmp
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       # The same CA the app ships (assets/partyears-ca.crt): Caddy's data from the host.
