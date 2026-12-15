@@ -8,10 +8,9 @@
 # :8443 is reachable from outside (RNF-05).
 x-servicio: &servicio
   image: partyears-backend
-  # Every service names the same build: compose builds it once and the rest reuse the cache.
-  build:
-    context: ..
-    dockerfile: partyears-backend/Dockerfile
+  # Built only by auth: when every service named the build, compose built them all at once and
+  # they collided exporting the same image. Never pulled: no such image exists on Docker Hub.
+  pull_policy: never
   network_mode: host
   restart: always
   logging: &registro
@@ -27,6 +26,10 @@ x-servicio: &servicio
 services:
   auth:
     <<: *servicio
+    build:
+      context: ..
+      dockerfile: partyears-backend/Dockerfile
+    pull_policy: missing
     command: ["auth"]
 
   auth-2:
