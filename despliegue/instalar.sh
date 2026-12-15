@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Installs or updates PartyEars on the server as systemd user services (T-22). Run it again
-# after every git pull. Needs linger (sudo loginctl enable-linger <usuario>) once.
+# Installs or updates PartyEars on the server (T-22): in containers (docker-compose.yml), or with
+# --systemd as systemd user services. Run it again after every git pull. Only one of the two
+# runs at a time: they use the same ports. systemd needs linger (sudo loginctl enable-linger) once.
 set -euo pipefail
 raiz=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+modo=${1:-contenedores}
+[ "$modo" = contenedores ] || [ "$modo" = --systemd ] || { echo "Uso: $0 [--systemd]" >&2; exit 2; }
 CADDY_VERSION=2.10.2
 
 cd "$raiz/partyears-backend"
@@ -37,14 +40,23 @@ for servicio in auth music party queue streaming logs; do
     DJANGO_SETTINGS_MODULE="config.settings.$servicio" venv/bin/python manage.py migrate --noinput
 done
 
-unidades="$HOME/.config/systemd/user"
-mkdir -p "$unidades"
-for unidad in "$raiz"/despliegue/systemd/*; do
-    sed "s#@RAIZ@#$raiz#g" "$unidad" > "$unidades/$(basename "$unidad")"
-done
-systemctl --user daemon-reload
-systemctl --user enable partyears.target
-systemctl --user restart partyears.target
-
-echo "Listo. Estado: systemctl --user list-units 'partyears*'"
+compose=(docker compose -f "$raiz/despliegue/docker-compose.yml")
+if [ "$modo" = contenedores ]; then
+    "${compose[@]}" build
+    # Stopped and disabled so it does not take the ports back at the next boot.
+    systemctl --user disable --now partyears.target 2>/dev/null || true
+    "${compose[@]}" up -d --remove-orphans
+    echo "Listo. Estado: docker compose -f despliegue/docker-compose.yml ps"
+else
+    "${compose[@]}" down 2>/dev/null || true
+    unidades="$HOME/.config/systemd/user"
+    mkdir -p "$unidades"
+    for unidad in "$raiz"/despliegue/systemd/*; do
+        sed "s#@RAIZ@#$raiz#g" "$unidad" > "$unidades/$(basename "$unidad")"
+    done
+    systemctl --user daemon-reload
+    systemctl --user enable partyears.target
+    systemctl --user restart partyears.target
+    echo "Listo. Estado: systemctl --user list-units 'partyears*'"
+fi
 echo "Certificado raíz para los clientes: ~/.local/share/caddy/pki/authorities/local/root.crt"

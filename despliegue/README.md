@@ -47,8 +47,9 @@ cd ~/partyears-servidor && git pull && ./despliegue/instalar.sh
 `instalar.sh` crea el `venv`, instala dependencias, genera las llaves JWT del servidor
 (`partyears-backend/claves/`), escribe el `.env` con una `SECRET_KEY` nueva y los secretos de la
 carpeta `PARTYEARS_SECRETOS` (`generar-env.sh`), descarga Caddy con su suma de verificación e
-aplica las migraciones de los seis servicios e instala los servicios de usuario de systemd. Se
-puede correr las veces que haga falta.
+aplica las migraciones de los seis servicios, construye la imagen y levanta los contenedores
+(sección siguiente). Con `./despliegue/instalar.sh --systemd` instala en su lugar los servicios de
+usuario de systemd y apaga los contenedores. Se puede correr las veces que haga falta.
 
 Requisitos que piden `sudo`, una sola vez:
 
@@ -72,7 +73,14 @@ uno, a partir de una sola imagen (`partyears-backend/Dockerfile`), y Caddy en el
 ni `.env` ni el `Caddyfile`. Los secretos no entran a la imagen: `.env`, `claves/` y la carpeta
 de música se montan de solo lectura. Las bases, Redis y RabbitMQ siguen en sus contenedores.
 
-Se usa uno u otro, no los dos: ocupan los mismos puertos.
+Se usa uno u otro, no los dos: ocupan los mismos puertos. **Producción usa contenedores.**
+`instalar.sh` apaga y deshabilita `partyears.target` antes de levantarlos, para que systemd no
+vuelva a tomar los puertos al reiniciar; los contenedores vuelven solos (`restart: always`).
+Caddy corre con el usuario del servidor (uid 1000) y usa la misma autoridad de
+`~/.local/share/caddy`. Cada contenedor guarda como máximo 30 MB de registro (3 × 10 MB).
+
+Las migraciones y `cargar_catalogo` se corren con el `venv` del servidor, no en los contenedores:
+la carpeta de música está montada de solo lectura.
 
 La imagen instala las versiones exactas de `partyears-backend/requirements.lock`. Después de
 cambiar `requirements.txt`, se regenera con las versiones del venv ya probado:
@@ -80,14 +88,18 @@ cambiar `requirements.txt`, se regenera con las versiones del venv ya probado:
 `sha256` de la rueda de cada uno para Linux x86_64 y Python 3.14 (`pip download --only-binary
 :all: --no-deps` y `sha256sum`).
 
+## Operar
+
+En contenedores (producción), desde `~/partyears-servidor`:
+
 ```bash
-systemctl --user disable --now partyears.target   # detiene también Caddy (PartOf)
-docker compose -f despliegue/docker-compose.yml up -d --build
-docker compose -f despliegue/docker-compose.yml ps
-docker compose -f despliegue/docker-compose.yml logs -f queue
+docker compose -f despliegue/docker-compose.yml ps              # estado
+docker compose -f despliegue/docker-compose.yml logs -f party   # registro de un servicio
+docker compose -f despliegue/docker-compose.yml restart         # reiniciar todo
+docker compose -f despliegue/docker-compose.yml stop            # detener todo
 ```
 
-## Operar
+Con `--systemd`:
 
 ```bash
 systemctl --user list-units 'partyears*'          # estado
