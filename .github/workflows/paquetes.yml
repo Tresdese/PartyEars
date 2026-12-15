@@ -11,6 +11,12 @@ on:
   pull_request:
     branches: [main, staging]
 
+# A newer push to the same branch cancels the run in progress: otherwise the older run can finish
+# last and overwrite the release with older packages.
+concurrency:
+  group: paquetes-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   FLUTTER_VERSION: 3.47.9
   # The TURN password ends up inside the APK anyway; the secret only keeps it out of git.
