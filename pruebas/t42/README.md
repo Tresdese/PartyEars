@@ -21,8 +21,16 @@ evaluación): red local con RTT de hasta 50 ms en el p95. Compruébalo antes con
 | `2026-11-29_2334_wifi.md` | Laptop por WiFi, RTT promedio 305 ms | No vale como evidencia: la red no cumple el entorno de referencia. Hubo 59 sockets cerrados por latidos perdidos (4009) y la party se finalizó sola. |
 | `2026-11-30_0009_desde-servidor.md` | El propio servidor, 10 min | Mide solo la capacidad del servidor: p95 de 129 ms y 0 errores. |
 | `2026-11-30_0025_desde-servidor-auth8.md` | El propio servidor, 10 min, auth con 8 réplicas | Igual que con 4: el login no mejora (ver abajo). |
+| `2026-12-15_0452.md` | El propio servidor, 30 min | 109 errores: 108 × 503 en la cola compartida por la fuga de conexiones a Redis (abajo) y 1 × 410 porque la prueba dejaba de mandar latidos antes de cerrar. |
+| `2026-12-15_1149.md` | El propio servidor, 30 min, con la fuga corregida | 0 errores. REST p95 251 ms, propagación p95 128 ms (3382 de 3382), login p95 590 ms. |
 
 Falta la corrida de 30 minutos desde una PC por cable en la LAN. Esa es la evidencia válida.
+
+## Fuga de conexiones a Redis (corregida)
+
+Con Daphne y el servidor gRPC, la caché de Django creaba un cliente de Redis por petición y nunca lo
+cerraba. En 22 minutos `party-grpc` llegó al límite de 1024 archivos abiertos y queue respondió 503.
+`config/cache.py` deja un cliente por proceso: los clientes de caché en Redis pasaron de 2733 a 15.
 
 ## Límite conocido: 20 inicios de sesión simultáneos
 
