@@ -43,6 +43,10 @@ class HttpApiClient implements ApiClient {
 
     ApiConfig config;
 
+    /// Cuando una petición no llega al servidor: la red pudo cambiar y con ella la dirección.
+    /// The request is not retried: a POST that did arrive would run twice.
+    void Function()? alFallarRed;
+
     final TokenStore tokens;
     final Duration tiempoLimite;
     final http.Client _http;
@@ -116,8 +120,10 @@ class HttpApiClient implements ApiClient {
             final flujo = await _http.send(peticion).timeout(tiempoLimite);
             respuesta = await http.Response.fromStream(flujo).timeout(tiempoLimite);
         } on TimeoutException {
+            alFallarRed?.call();
             throw const ApiException(codigo: ApiException.tiempoAgotado, mensaje: 'El servidor tardó demasiado en responder.',);
         } on Exception {
+            alFallarRed?.call();
             throw const ApiException(codigo: ApiException.sinConexion, mensaje: 'No se pudo conectar con el servidor. Revisa tu conexión.',);
         }
 

@@ -55,7 +55,7 @@ void main() {
                 partyId: party.id,
                 usuarioId: usuarioDelToken(token),
                 servicio: VozService(api),
-                crearWs: () => WsClientReal(api: api, config: _config, servicio: Servicio.streaming, recursoId: party.id),
+                crearWs: () => WsClientReal(api: api, config: () => _config, servicio: Servicio.streaming, recursoId: party.id),
                 microfono: microfono,
                 crearPar: () async => (pares..add(await ParWebRtc.crear(microfono))).last,
             );

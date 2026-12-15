@@ -64,10 +64,11 @@ final _iniciandoSesion = ValueNotifier(false);
 
 // Release packages only talk https: over plain http the password would travel readable.
 const _servidores = {
+  'Automático (casa, VPN o internet)': Red.modoAutomatico,
   if (!kReleaseMode) 'localhost': 'localhost',
-  'tresdesevpn.ddns.net:8443': 'https://tresdesevpn.ddns.net:8443',
+  'tresdesevpn.ddns.net:8443': Red.servidorPublico,
   // The same server from its own LAN or the VPN: the router may not route its public name back in.
-  '192.168.1.75:8443': 'https://192.168.1.75:8443',
+  '192.168.1.75:8443': Red.servidorCasa,
 };
 
 Future<void> _cambiarServidor(BuildContext context) async {
@@ -75,12 +76,12 @@ Future<void> _cambiarServidor(BuildContext context) async {
     context: context,
     builder: (_) => const _SelectorServidor(),
   );
-  if (elegido == null || elegido == Red.instancia.servidor) return;
+  if (elegido == null || elegido == Red.instancia.eleccion) return;
   // The saved party code belongs to the old backend's database session.
   await PartyService.olvidar();
   await Red.instancia.cambiarServidor(elegido);
   if (context.mounted) {
-    avisar(context, 'Servidor: $elegido');
+    avisar(context, 'Servidor: ${Red.instancia.servidor}');
   }
 }
 
@@ -89,7 +90,7 @@ class _SelectorServidor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final actual = Red.instancia.servidor;
+    final actual = Red.instancia.eleccion;
     final personalizado = !_servidores.containsValue(actual);
     return SimpleDialog(
       title: const Text('Servidor de PartyEars'),
