@@ -52,7 +52,7 @@ SesionParty _sesion(ApiClient api, String token, PartyActual party) {
         party: party,
         partyService: PartyService(api),
         colaService: ColaService(api),
-        ws: WsClientReal(api: api, config: _config, servicio: Servicio.party, recursoId: party.id, usaLatido: true),
+        ws: WsClientReal(api: api, config: () => _config, servicio: Servicio.party, recursoId: party.id, usaLatido: true),
         reproductor: reproductor,
         abrirAudio: (recurso, desde) => reproductor.abrir(_config.rest(Servicio.music, '/recursos/$recurso/audio'),
                                                           cabeceras: {'Authorization': 'Bearer $token'}, desde: desde),

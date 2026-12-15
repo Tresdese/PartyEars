@@ -44,13 +44,18 @@ abstract class WsClient {
 }
 
 class WsClientReal implements WsClient {
-    WsClientReal({required this.api, required this.config, required this.servicio, required this.recursoId, this.usaLatido = false,});
+    WsClientReal({required this.api, required this.config, required this.servicio, required this.recursoId, this.usaLatido = false,
+                  this.antesDeReintentar,});
 
     final ApiClient api;
-    final ApiConfig config;
+    /// La dirección vigente: se lee al abrir cada conexión, no al crear el cliente.
+    final ApiConfig Function() config;
     final Servicio servicio;
     final String recursoId;
     final bool usaLatido;
+
+    /// Antes de cada reintento: la red pudo cambiar (VPN, wifi a datos) y con ella el servidor.
+    final Future<void> Function()? antesDeReintentar;
 
     static const _tiempoAutenticar = Duration(seconds: 5);
     static const _periodoLatido = Duration(seconds: 5);
@@ -117,11 +122,12 @@ class WsClientReal implements WsClient {
         WebSocketChannel? canal;
 
         try {
+            if (_intentos > 0) await antesDeReintentar?.call();
             final tokens = await api.tokensVigentes();
             
             if (generacion != _generacion) return;
             
-            canal = WebSocketChannel.connect(config.ws(servicio, '/parties/$recursoId/'),);
+            canal = WebSocketChannel.connect(config().ws(servicio, '/parties/$recursoId/'),);
             await canal.ready.timeout(_tiempoAutenticar);
             
             if (generacion != _generacion) {
