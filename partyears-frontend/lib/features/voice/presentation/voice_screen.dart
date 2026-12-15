@@ -131,7 +131,7 @@ class _Persona extends StatelessWidget {
     Widget build(BuildContext context) {
         // Text besides the icon: the state must not depend only on color or shape (RNF-10).
         // Without a connection nothing is heard, whatever the microphone says.
-        final estado = sinConexion ? 'Sin conexión de audio: su red no permite conectar'
+        final estado = sinConexion ? 'Sin conexión de audio con esta persona'
             : silenciado ? 'Silenciado por el anfitrión' : publicando ? 'Micrófono encendido' : 'Micrófono apagado';
         return ListTile(
             leading: sinConexion
