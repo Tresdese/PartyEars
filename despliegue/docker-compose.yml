@@ -141,10 +141,16 @@ services:
       - --lt-cred-mech
       - --realm=partyears
       - --user=${TURN_USUARIO:?falta en despliegue/.env}:${TURN_CLAVE:?falta en despliegue/.env}
-      # Relays only to the LAN and the internet, never to Docker or the VPNs (loopback is
-      # already refused by default).
+      # Relays only to the internet and to this machine's own relays, never to the rest of the
+      # LAN, Docker or the VPNs: the password ships in the APK (loopback is refused by default).
       - --denied-peer-ip=10.0.0.0-10.255.255.255
       - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --allowed-peer-ip=192.168.1.75
+      # 6 people in a mesh use 30 allocations; one voice stream is ~6 KB/s.
+      - --total-quota=60
+      - --user-quota=60
+      - --max-bps=25000
       - --log-file=stdout
 
   proxy:
