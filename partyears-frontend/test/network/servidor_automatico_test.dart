@@ -57,6 +57,19 @@ void main() {
             expect(Red.instancia.servidor, Red.servidorCasa);
         });
 
+        test('sin red lo indica, y vuelve a conectado cuando un servidor responde', () async {
+            await Red.instancia.cambiarServidor(Red.modoAutomatico);
+            expect(Red.instancia.conectado.value, isTrue);
+
+            responden = {};
+            await Red.instancia.redetectar();
+            expect(Red.instancia.conectado.value, isFalse);
+
+            responden = {Red.servidorCasa};
+            await Red.instancia.redetectar();
+            expect(Red.instancia.conectado.value, isTrue);
+        });
+
         test('sin red no cambia de dirección', () async {
             await Red.instancia.cambiarServidor(Red.modoAutomatico);
             responden = {};

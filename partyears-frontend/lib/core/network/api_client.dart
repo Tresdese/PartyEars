@@ -47,6 +47,9 @@ class HttpApiClient implements ApiClient {
     /// The request is not retried: a POST that did arrive would run twice.
     void Function()? alFallarRed;
 
+    /// Cuando el servidor contesta, con cualquier estado: hay conexión.
+    void Function()? alResponder;
+
     final TokenStore tokens;
     final Duration tiempoLimite;
     final http.Client _http;
@@ -126,6 +129,7 @@ class HttpApiClient implements ApiClient {
             alFallarRed?.call();
             throw const ApiException(codigo: ApiException.sinConexion, mensaje: 'No se pudo conectar con el servidor. Revisa tu conexión.',);
         }
+        alResponder?.call();
 
         Object? json;
         

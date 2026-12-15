@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
@@ -28,6 +29,10 @@ class Red {
 
     /// Si un servidor responde. Reemplazable en las pruebas.
     static Future<bool> Function(String servidor) responde = _responde;
+
+    /// Si el servidor contesta: lo muestran los indicadores de conexión de la app.
+    final conectado = ValueNotifier<bool>(true);
+    Timer? _reintento;
 
     final ApiClient api;
     final bool simulado;
@@ -73,9 +78,24 @@ class Red {
         final elegido = await casa ? servidorCasa
             : await publico ? servidorPublico
             : null;
+        _marcar(elegido != null);
         // Neither answers: no network at all, keep the current address instead of guessing.
         // A manual choice made while probing wins over the probe.
         if (elegido != null && automatico && elegido != servidor) await _usar(elegido);
+    }
+
+    void _marcar(bool hay) {
+        if (conectado.value == hay) return;
+        conectado.value = hay;
+        _reintento?.cancel();
+        // Offline nothing else would notice the network coming back until the user acts.
+        if (!hay) _reintento = Timer.periodic(const Duration(seconds: 10), (_) => unawaited(_comprobar()));
+    }
+
+    Future<void> _comprobar() async {
+        await redetectar();
+        final base = config.urlBase(Servicio.auth);
+        if (await responde(base.endsWith('/') ? base.substring(0, base.length - 1) : base)) _marcar(true);
     }
 
     Future<void> _usar(String servidor) async {
@@ -114,7 +134,13 @@ class Red {
         // Nobody chose yet (a new install, or one saved before this option existed): automatic
         // when it points at the deployed server. A dev PC or a typed address stays as it is.
         red.automatico = decidido ?? (red.servidor == servidorPublico || red.servidor == servidorCasa);
-        if (api is HttpApiClient) api.alFallarRed = () => unawaited(red.redetectar());
+        if (api is HttpApiClient) {
+            api.alFallarRed = () {
+                red._marcar(false);
+                unawaited(red.redetectar());
+            };
+            api.alResponder = () => red._marcar(true);
+        }
         // Before the first request instead of after it fails: up to 1 s more on startup away
         // from home, instead of a first error every time.
         await red.redetectar();

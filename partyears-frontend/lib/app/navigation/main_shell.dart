@@ -22,6 +22,8 @@ import '../../features/queue/mi_cola.dart';
 import '../../features/queue/presentation/queue_screen.dart';
 import '../../core/widgets/aviso.dart';
 
+const _sinConexion = Colors.orangeAccent;
+
 class MainShell extends StatefulWidget {
     const MainShell({super.key});
 
@@ -45,6 +47,8 @@ class _MainShellState extends State<MainShell> {
     StreamSubscription<InvitacionParty>? _invitaciones;
 
     StreamSubscription<void>? _expirada;
+    // Every request made after the session ends reports it again: one logout, not one per report.
+    bool _saliendo = false;
     UsuarioSesion? _usuario;
 
     @override
@@ -176,10 +180,17 @@ class _MainShellState extends State<MainShell> {
     // CU-03: revoking on the server instead of only changing screens, or the refresh token
     // would stay valid for 7 days on this device.
     Future<void> _logout() async {
-        // CU-03 stops the audio before closing the session; the queue itself stays on the server.
-        await _miCola.pausarPorParty();
-        await PartyService.olvidar();
-        await Red.instancia.api.cerrarSesion();
+        if (_saliendo) return;
+        _saliendo = true;
+        try {
+            // CU-03 stops the audio before closing the session; the queue itself stays on the server.
+            await _miCola.pausarPorParty();
+            await PartyService.olvidar();
+            await Red.instancia.api.cerrarSesion();
+        } catch (_) {
+            _saliendo = false;
+            rethrow;
+        }
         if (!mounted) return;
         Navigator.of(context).pushAndRemoveUntil(
             MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
@@ -410,17 +421,20 @@ class _UserCard extends StatelessWidget {
                                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                                 ),
                                 const SizedBox(height: 2),
-                                const Row(
-                                    children: [
-                                        StatusDot(),
-                                        SizedBox(width: 6),
-                                        Flexible(
-                                            child: Text(
-                                                'Conectado',
-                                                style: TextStyle(color: AppColors.muted, fontSize: 11),
+                                ValueListenableBuilder<bool>(
+                                    valueListenable: Red.instancia.conectado,
+                                    builder: (context, conectado, _) => Row(
+                                        children: [
+                                            StatusDot(color: conectado ? AppColors.success : _sinConexion),
+                                            const SizedBox(width: 6),
+                                            Flexible(
+                                                child: Text(
+                                                    conectado ? 'Conectado' : 'Sin conexión',
+                                                    style: const TextStyle(color: AppColors.muted, fontSize: 11),
+                                                ),
                                             ),
-                                        ),
-                                    ],
+                                        ],
+                                    ),
                                 ),
                             ],
                         ),
@@ -531,18 +545,24 @@ class _TopBar extends StatelessWidget {
                             icon: const Icon(Icons.logout, size: 20, color: AppColors.muted),
                         ),
                     ] else ...[
-                        _Pill(
-                            color: AppColors.success.withValues(alpha: 0.08),
-                            child: const Row(
-                                children: [
-                                    StatusDot(),
-                                    SizedBox(width: 8),
-                                    Text(
-                                        'Servicios conectados',
-                                        style: TextStyle(color: AppColors.success, fontSize: 12),
+                        ValueListenableBuilder<bool>(
+                            valueListenable: Red.instancia.conectado,
+                            builder: (context, conectado, _) {
+                                final color = conectado ? AppColors.success : _sinConexion;
+                                return _Pill(
+                                    color: color.withValues(alpha: 0.08),
+                                    child: Row(
+                                        children: [
+                                            StatusDot(color: color),
+                                            const SizedBox(width: 8),
+                                            Text(
+                                                conectado ? 'Servicios conectados' : 'No hay conexión',
+                                                style: TextStyle(color: color, fontSize: 12),
+                                            ),
+                                        ],
                                     ),
-                                ],
-                            ),
+                                );
+                            },
                         ),
                         const SizedBox(width: 12),
                         campana,
