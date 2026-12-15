@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+import '../../core/network/red.dart';
+
 /// El micrófono de este dispositivo. Se abre al entrar al canal y queda apagado hasta publicar.
 abstract class Microfono {
     /// false si no hay permiso o no hay micrófono: se puede escuchar, pero no hablar.
@@ -64,13 +66,32 @@ class MicrofonoWebRtc implements Microfono {
 class ParWebRtc implements ParVoz {
     ParWebRtc._(this._conexion);
 
-    /// STUN público, sin TURN (contrato 6.1): en la LAN bastan las direcciones locales; entre redes
-    /// distintas STUN da la dirección pública de cada uno.
-    // shortcut: no TURN, so two clients behind symmetric NATs (some mobile carriers) get no voice;
-    // run coturn on the server if that matters.
+    static const _turnUsuario = String.fromEnvironment('PARTYEARS_TURN_USUARIO', defaultValue: 'partyears');
+    static const _turnClave = String.fromEnvironment('PARTYEARS_TURN_CLAVE');
+
+    /// STUN público y, si se compiló con PARTYEARS_TURN_CLAVE, el TURN del servidor (contrato
+    /// 6.1). Solo por TCP: hay redes (la de la escuela) que bloquean UDP. Por el 443 (compartido
+    /// con OpenVPN), por el 3478 y, dentro de casa, por la IP de la LAN.
+    static List<Map<String, dynamic>> servidoresIce({String usuario = _turnUsuario, String clave = _turnClave}) {
+        final publico = Uri.parse(Red.servidorPublico).host;
+        final casa = Uri.parse(Red.servidorCasa).host;
+        return [
+            {'urls': 'stun:stun.l.google.com:19302'},
+            if (clave.isNotEmpty) {
+                'urls': [
+                    'turn:$publico:443?transport=tcp',
+                    'turn:$publico:3478?transport=tcp',
+                    'turn:$casa:3478?transport=tcp',
+                ],
+                'username': usuario,
+                'credential': clave,
+            },
+        ];
+    }
+
     static Future<ParWebRtc> crear(MicrofonoWebRtc microfono) async {
         final conexion = await createPeerConnection({
-            'iceServers': [{'urls': 'stun:stun.l.google.com:19302'}],
+            'iceServers': servidoresIce(),
             'sdpSemantics': 'unified-plan',
         });
         final par = ParWebRtc._(conexion);

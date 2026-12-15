@@ -615,7 +615,7 @@ Errores: `400 DATOS_INVALIDOS`, `403 VOZ_BLOQUEADA`, `403 VOZ_SILENCIADA`, `403 
 
 ### 6.1 Topología (T-41)
 
-Decidido: **malla entre pares**. Cada cliente abre una `RTCPeerConnection` con cada participante del canal; el audio va directo entre clientes y nunca pasa por el servidor. Con un STUN público (`stun:stun.l.google.com:19302`) y sin TURN: en la LAN bastan las direcciones locales y entre redes distintas STUN da la dirección pública; dos clientes detrás de NAT simétrico (algunas redes móviles) no se escuchan. `entrar` no devuelve credenciales ICE.
+Decidido: **malla entre pares**. Cada cliente abre una `RTCPeerConnection` con cada participante del canal; el audio va directo entre clientes y nunca pasa por el servidor. Con un STUN público (`stun:stun.l.google.com:19302`) y el TURN del servidor (coturn) solo por TCP, en `tresdesevpn.ddns.net:443` (compartido con OpenVPN), `tresdesevpn.ddns.net:3478` y `192.168.1.75:3478`: en la LAN bastan las direcciones locales, entre redes distintas STUN da la dirección pública, y en redes que bloquean UDP (la de la escuela) o con NAT simétrico el audio pasa por el TURN. Las credenciales del TURN van en la app al compilarla (`PARTYEARS_TURN_CLAVE`); `entrar` no devuelve credenciales ICE.
 
 Flujo del cliente:
 

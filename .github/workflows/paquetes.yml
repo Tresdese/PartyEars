@@ -13,7 +13,8 @@ on:
 
 env:
   FLUTTER_VERSION: 3.47.9
-  DEFINES: --dart-define=PARTYEARS_SIMULADO=false --dart-define=PARTYEARS_HOST=https://tresdesevpn.ddns.net:8443
+  # The TURN password ends up inside the APK anyway; the secret only keeps it out of git.
+  DEFINES: --dart-define=PARTYEARS_SIMULADO=false --dart-define=PARTYEARS_HOST=https://tresdesevpn.ddns.net:8443 --dart-define=PARTYEARS_TURN_CLAVE=${{ secrets.PARTYEARS_TURN_CLAVE }}
 
 defaults:
   run:
