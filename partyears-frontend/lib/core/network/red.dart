@@ -100,12 +100,15 @@ class Red {
 
     static Future<void> iniciar({bool simulado = _simuladoPorDefecto}) async {
         final config = await ApiConfig.cargar();
-        var automatico = false;
+        bool? decidido;
         try {
-            automatico = (await SharedPreferences.getInstance()).getBool(_claveAutomatico) ?? false;
+            decidido = (await SharedPreferences.getInstance()).getBool(_claveAutomatico);
         } catch (_) {}
         final ApiClient api = simulado ? MockApiClient() : HttpApiClient(config: config, tokens: TokenStoreSeguro());
-        final red = instancia = Red._(api, config, simulado, automatico);
+        final red = instancia = Red._(api, config, simulado, false);
+        // Nobody chose yet (a new install, or one saved before this option existed): automatic
+        // when it points at the deployed server. A dev PC or a typed address stays as it is.
+        red.automatico = decidido ?? (red.servidor == servidorPublico || red.servidor == servidorCasa);
         if (api is HttpApiClient) api.alFallarRed = () => unawaited(red.redetectar());
         // Before the first request instead of after it fails: up to 1.5 s more on startup away
         // from home, instead of a first error every time.
