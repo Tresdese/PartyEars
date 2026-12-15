@@ -65,10 +65,13 @@ class Red {
     }
 
     Future<void> _detectar() async {
-        // Public first: away from home it answers at once, while home's address would wait out
-        // the whole timeout. At home the public one fails fast (no NAT loopback in the router).
-        final elegido = await responde(servidorPublico) ? servidorPublico
-            : await responde(servidorCasa) ? servidorCasa
+        // Home first, both probed at once: on the VPN the public address also answers, but its
+        // traffic leaves the tunnel (it is the tunnel's own endpoint) and a school network cut
+        // gRPC there. Away from home this costs only home's timeout, not both in a row.
+        final casa = responde(servidorCasa);
+        final publico = responde(servidorPublico);
+        final elegido = await casa ? servidorCasa
+            : await publico ? servidorPublico
             : null;
         // Neither answers: no network at all, keep the current address instead of guessing.
         // A manual choice made while probing wins over the probe.
@@ -82,13 +85,15 @@ class Red {
         await config.guardar();
     }
 
-    // Any answer over TLS counts, even a 404: the app trusts only its own CA there, so another
-    // device that happens to have 192.168.1.75 on a different network fails the handshake.
+    // Any answer over TLS counts, even a 404: no public CA signs a private IP, so only a server
+    // with PartyEars' CA passes the handshake, not another device at 192.168.1.75 elsewhere.
     static Future<bool> _responde(String servidor) async {
-        final cliente = HttpClient()..connectionTimeout = const Duration(milliseconds: 1500);
+        // 1 s for home: over the VPN TCP plus TLS take about 3 round trips of ~90 ms.
+        final espera = Duration(milliseconds: servidor == servidorCasa ? 1000 : 1500);
+        final cliente = HttpClient()..connectionTimeout = espera;
         try {
             final peticion = await cliente.getUrl(Uri.parse('$servidor/api/v1/auth/'));
-            final respuesta = await peticion.close().timeout(const Duration(milliseconds: 1500));
+            final respuesta = await peticion.close().timeout(espera);
             await respuesta.drain<void>();
             return true;
         } catch (_) {
@@ -110,7 +115,7 @@ class Red {
         // when it points at the deployed server. A dev PC or a typed address stays as it is.
         red.automatico = decidido ?? (red.servidor == servidorPublico || red.servidor == servidorCasa);
         if (api is HttpApiClient) api.alFallarRed = () => unawaited(red.redetectar());
-        // Before the first request instead of after it fails: up to 1.5 s more on startup away
+        // Before the first request instead of after it fails: up to 1 s more on startup away
         // from home, instead of a first error every time.
         await red.redetectar();
     }
