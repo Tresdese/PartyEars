@@ -38,7 +38,7 @@ void main() {
             await Red.iniciar(simulado: true);
         });
 
-        test('usa la pública si responde y la de casa si no', () async {
+        test('usa la de casa si responde y la pública si no', () async {
             await Red.instancia.cambiarServidor(Red.modoAutomatico);
             expect(Red.instancia.servidor, Red.servidorCasa);
             expect(Red.instancia.eleccion, Red.modoAutomatico);
@@ -50,12 +50,11 @@ void main() {
                    'wss://tresdesevpn.ddns.net:8443/ws/v1/party/parties/p1/');
         });
 
-        test('prueba primero la pública: si responde no espera a la de casa', () async {
+        test('si las dos responden prefiere la de casa: con el VPN la pública sale del túnel', () async {
             responden = {Red.servidorPublico, Red.servidorCasa};
             await Red.instancia.cambiarServidor(Red.modoAutomatico);
 
-            expect(Red.instancia.servidor, Red.servidorPublico);
-            expect(sondeos, 1);
+            expect(Red.instancia.servidor, Red.servidorCasa);
         });
 
         test('sin red no cambia de dirección', () async {
@@ -83,7 +82,7 @@ void main() {
 
             await Future.wait([Red.instancia.redetectar(), Red.instancia.redetectar(), Red.instancia.redetectar()]);
 
-            // One detection from home: public (fails), then home. Three would be 6.
+            // One detection probes both addresses at once. Three would be 6.
             expect(sondeos, 2);
         });
 
