@@ -341,8 +341,8 @@ async def principal(args):
         fin = time.monotonic() + args.minutos * 60
         comienzo = time.monotonic()
         # Listening has no end of its own: it is cancelled once the timed work is over.
-        escuchas = [asyncio.ensure_future(c.escuchar(c is anfitrion)) for c in clientes]
-        escuchas += [asyncio.ensure_future(c.latir()) for c in clientes]
+        escuchas = [asyncio.ensure_future(t) for c in clientes
+                    for t in (c.escuchar(c is anfitrion), c.latir())]
         anfitrion.recursos = await anfitrion.recursos_disponibles()
         trabajos = [anfitrion.agregar_seguido(party['id'], fin), logins_seguidos(clientes, fin)]
         for c in clientes:
