@@ -98,6 +98,33 @@ void main() {
             await Red.iniciar(simulado: true);
             expect(Red.instancia.eleccion, Red.servidorPublico);
         });
+
+        test('sin elección previa, el servidor desplegado pasa a automático', () async {
+            // An install from before this option: the release default (public) or home's address.
+            for (final guardado in [Red.servidorPublico, Red.servidorCasa]) {
+                SharedPreferences.setMockInitialValues({});
+                await ApiConfig.desdeTexto(guardado).guardar();
+                responden = {Red.servidorPublico};
+
+                await Red.iniciar(simulado: true);
+
+                expect(Red.instancia.eleccion, Red.modoAutomatico, reason: guardado);
+                expect(Red.instancia.servidor, Red.servidorPublico, reason: guardado);
+            }
+        });
+
+        test('sin elección previa, una PC de desarrollo o una dirección escrita se respetan', () async {
+            for (final guardado in ['10.8.0.6', 'https://partyears.local']) {
+                SharedPreferences.setMockInitialValues({});
+                await ApiConfig.desdeTexto(guardado).guardar();
+                sondeos = 0;
+
+                await Red.iniciar(simulado: true);
+
+                expect(Red.instancia.eleccion, guardado);
+                expect(sondeos, 0, reason: guardado);
+            }
+        });
     });
 
     test('el WebSocket reconecta a la dirección nueva si la red cambió', () async {
