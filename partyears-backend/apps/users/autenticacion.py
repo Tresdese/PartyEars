@@ -1,9 +1,11 @@
+import functools
 import hashlib
 import secrets
 import uuid
 from datetime import timedelta
 
 import jwt
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from django.conf import settings
 from django.utils import timezone
 from rest_framework.authentication import BaseAuthentication
@@ -40,6 +42,12 @@ def generar_token_renovacion() -> str:
     return secrets.token_urlsafe(48)
 
 
+@functools.cache
+def _clave_privada(pem: str):
+    # Loading validates the RSA key and takes ~40 ms; signing with the loaded key takes under 1 ms.
+    return load_pem_private_key(pem.encode('utf-8'), password=None)
+
+
 def emitir_token_acceso(usuario, sesion_id: uuid.UUID, ahora=None):
     ahora = ahora or timezone.now()
     expira = ahora + DURACION_TOKEN_ACCESO
@@ -50,7 +58,7 @@ def emitir_token_acceso(usuario, sesion_id: uuid.UUID, ahora=None):
         'iat': int(ahora.timestamp()),
         'exp': int(expira.timestamp()),
     }
-    token = jwt.encode(payload, settings.JWT_CLAVE_PRIVADA, algorithm='RS256')
+    token = jwt.encode(payload, _clave_privada(settings.JWT_CLAVE_PRIVADA), algorithm='RS256')
     return token, expira
 
 
