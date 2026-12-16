@@ -116,17 +116,33 @@ class ControladorMiCola extends ChangeNotifier {
     });
 
     /// RF-05: agrega al final sin interrumpir lo que suena. Devuelve el mensaje para el usuario.
-    Future<String?> agregar(String recursoAudioId, {bool reproducirSiNoSuena = false}) async {
+    Future<String?> agregar(String recursoAudioId) async {
         String? mensaje;
         await _intentar(() async {
             cola = await _servicio.agregar(recursoAudioId);
             await _cargarDetalles();
             final titulo = _detalles[recursoAudioId]?.tituloConVariante ?? 'La canción';
             mensaje = '$titulo se agregó a tu cola.';
-            if (reproducirSiNoSuena && !hayActual) {
-                await _aplicar(await _servicio.reproduccion('iniciar'));
-                mensaje = 'Reproduciendo $titulo.';
+        });
+        return mensaje;
+    }
+
+    /// Botón de reproducir del catálogo: la agrega, la pone primera de las pendientes y la
+    /// empieza ya. Lo que sonaba se salta (queda omitida, como con el botón de saltar).
+    Future<String?> reproducirAhora(String recursoAudioId) async {
+        String? mensaje;
+        await _intentar(() async {
+            cola = await _servicio.agregar(recursoAudioId);
+            // The last one with that resource: the same song may already be pending earlier.
+            final nuevo = cola.pendientes.lastWhere((e) => e.recursoAudioId == recursoAudioId);
+            if (cola.pendientes.first.id != nuevo.id) {
+                cola = await _servicio.reordenar(nuevo.id, 1, cola.version);
             }
+            final elemento = reproduccion.elementoId;
+            await _aplicar(await (elemento == null
+                ? _servicio.reproduccion('iniciar')
+                : _servicio.reproduccion('saltar', elementoId: elemento)));
+            mensaje = 'Reproduciendo ${_detalles[recursoAudioId]?.tituloConVariante ?? 'la canción'}.';
         });
         return mensaje;
     }

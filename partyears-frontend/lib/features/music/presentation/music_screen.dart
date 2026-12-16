@@ -90,7 +90,8 @@ class _MusicScreenState extends State<MusicScreen> {
     /// True when it was added. Success shows on the button itself and in the mini player, not as
     /// a notice: one covered the play button right after adding. Errors still get a notice.
     Future<bool> _agregar(VarianteAudio variante, {required bool reproducir}) async {
-        final mensaje = await widget.controlador.agregar(variante.recursoAudioId, reproducirSiNoSuena: reproducir);
+        final recurso = variante.recursoAudioId;
+        final mensaje = await (reproducir ? widget.controlador.reproducirAhora(recurso) : widget.controlador.agregar(recurso));
         if (!mounted) return false;
         final error = widget.controlador.error;
         widget.controlador.error = null;
