@@ -46,11 +46,34 @@ void main() {
     });
 
     test('reproducir desde el catálogo con la cola parada empieza esa canción', () async {
-        await controlador.agregar('recurso-3-instrumental', reproducirSiNoSuena: true);
+        final mensaje = await controlador.reproducirAhora('recurso-3-instrumental');
+        expect(mensaje, 'Reproduciendo Marea Alta (instrumental).');
         expect(controlador.sonando, isTrue);
         expect(abiertos, ['recurso-3-instrumental']);
         expect(reproductor.llamadas, ['reproducir']);
-        expect(controlador.detalleDe('recurso-3-instrumental')!.tituloConVariante, 'Marea Alta (instrumental)');
+    });
+
+    test('reproducir con pendientes y nada sonando empieza la elegida, no la primera', () async {
+        await llenar();
+        await controlador.reproducirAhora('recurso-4-original');
+        expect(controlador.actual!.recursoAudioId, 'recurso-4-original');
+        expect(abiertos, ['recurso-4-original']);
+        expect([for (final e in controlador.pendientes) e.recursoAudioId],
+               ['recurso-1-original', 'recurso-2-original', 'recurso-3-instrumental']);
+    });
+
+    test('reproducir mientras suena otra la salta y empieza la elegida', () async {
+        await llenar();
+        await controlador.alternar();
+        expect(controlador.actual!.recursoAudioId, 'recurso-1-original');
+
+        await controlador.reproducirAhora('recurso-4-original');
+        expect(controlador.error, isNull);
+        expect(controlador.sonando, isTrue);
+        expect(controlador.actual!.recursoAudioId, 'recurso-4-original');
+        expect(abiertos, ['recurso-1-original', 'recurso-4-original']);
+        expect([for (final e in controlador.pendientes) e.recursoAudioId],
+               ['recurso-2-original', 'recurso-3-instrumental']);
     });
 
     test('pausar y reanudar no vuelven a abrir el audio', () async {

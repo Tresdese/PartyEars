@@ -113,6 +113,21 @@ void main() {
             expect(find.text('Inicia sesión'), findsOneWidget);
         });
 
+        testWidgets('El botón del ojo muestra y oculta la contraseña', (tester) async {
+            await tester.pumpWidget(const PartyEarsApp());
+            await tester.pumpAndSettle();
+            expect(find.text('¿La olvidaste?'), findsNothing);
+            bool oculta() => tester.widget<TextField>(find.byType(TextField).at(1)).obscureText;
+
+            expect(oculta(), isTrue);
+            await tester.tap(find.byTooltip('Ver contraseña'));
+            await tester.pump();
+            expect(oculta(), isFalse);
+            await tester.tap(find.byTooltip('Ocultar contraseña'));
+            await tester.pump();
+            expect(oculta(), isTrue);
+        });
+
         testWidgets('El registro marca en su campo lo que el servidor rechaza', (tester) async {
             _useDesktopSize(tester);
             await tester.pumpWidget(const PartyEarsApp());
@@ -368,6 +383,20 @@ void main() {
                 expect(find.byIcon(Icons.check), findsOneWidget); // a check on the button instead of a notice
                 expect(find.textContaining('Mi cola ('), findsOneWidget);
                 expect(find.textContaining('Únete a una party'), findsNothing);
+            }
+        );
+
+        testWidgets('Agregar canciones desde la cola abierta en Inicio lleva al catálogo',
+            (WidgetTester tester) async {
+                _useDesktopSize(tester);
+                await _login(tester);
+                await tester.tap(find.text('Tu cola'));
+                await tester.pumpAndSettle();
+                expect(find.text('Mi cola'), findsOneWidget);
+
+                await tester.tap(find.text('Agregar canciones'));
+                await tester.pumpAndSettle();
+                expect(find.text('Catálogo musical'), findsOneWidget);
             }
         );
 
