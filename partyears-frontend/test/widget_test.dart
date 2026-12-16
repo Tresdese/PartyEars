@@ -386,6 +386,20 @@ void main() {
             }
         );
 
+        testWidgets('Agregar canciones desde la cola abierta en Inicio lleva al catálogo',
+            (WidgetTester tester) async {
+                _useDesktopSize(tester);
+                await _login(tester);
+                await tester.tap(find.text('Tu cola'));
+                await tester.pumpAndSettle();
+                expect(find.text('Mi cola'), findsOneWidget);
+
+                await tester.tap(find.text('Agregar canciones'));
+                await tester.pumpAndSettle();
+                expect(find.text('Catálogo musical'), findsOneWidget);
+            }
+        );
+
         testWidgets('El catálogo busca en el servidor por título o artista',
             (WidgetTester tester) async {
                 _useDesktopSize(tester);

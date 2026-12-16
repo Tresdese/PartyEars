@@ -63,7 +63,8 @@ class _QueueScreenState extends State<QueueScreen> {
                     Padding(
                         padding: const EdgeInsets.only(right: 12),
                         child: FilledButton.icon(
-                            onPressed: () => Navigator.of(context).pop(),
+                            // true: whoever opened the queue takes the user to the song search.
+                            onPressed: () => Navigator.of(context).pop(true),
                             icon: const Icon(Icons.add),
                             label: const Text('Agregar canciones'),
                         ),
