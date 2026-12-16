@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../core/network/sesion_usuario.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common.dart';
-import '../../party/sincronizacion.dart';
 import '../../queue/mi_cola.dart';
 import '../../stats/presentation/estadisticas_screen.dart';
 import 'editar_perfil_screen.dart';
@@ -22,16 +21,6 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   bool _notifications = true;
   bool _autoplay = ReproduccionAutomatica.valor;
-  Duration _retraso = RetrasoAudio.valor;
-
-  static const _pasoRetraso = Duration(milliseconds: 20);
-
-  void _cambiarRetraso(int pasos) {
-    final ms = (_retraso + _pasoRetraso * pasos).inMilliseconds
-        .clamp(0, RetrasoAudio.maximo.inMilliseconds);
-    setState(() => _retraso = Duration(milliseconds: ms));
-    RetrasoAudio.guardar(_retraso);
-  }
 
   void _showMessage(String message) {
     avisar(context, message);
@@ -184,6 +173,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           _SettingRow(
+            last: true,
             title: 'Reproducción automática',
             description: 'Al terminar una canción de tu cola personal, empezar la siguiente. '
                 'En una party siempre avanza para todos.',
@@ -193,28 +183,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 setState(() => _autoplay = v);
                 ReproduccionAutomatica.guardar(v);
               },
-            ),
-          ),
-          _SettingRow(
-            last: true,
-            title: 'Retraso del altavoz',
-            description: 'Súbelo si este dispositivo suena después que los demás '
-                'en una party (por ejemplo, con audífonos Bluetooth).',
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: 'Menos retraso',
-                  onPressed: _retraso > Duration.zero ? () => _cambiarRetraso(-1) : null,
-                  icon: const Icon(Icons.remove, size: 18),
-                ),
-                Text('${_retraso.inMilliseconds} ms'),
-                IconButton(
-                  tooltip: 'Más retraso',
-                  onPressed: _retraso < RetrasoAudio.maximo ? () => _cambiarRetraso(1) : null,
-                  icon: const Icon(Icons.add, size: 18),
-                ),
-              ],
             ),
           ),
         ],
