@@ -107,8 +107,10 @@ class _MainShellState extends State<MainShell> {
         setState(() => _party = party);
     }
 
-    void _abrirMiCola() {
-        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => QueueScreen(controlador: _miCola)));
+    Future<void> _abrirMiCola() async {
+        final agregar = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => QueueScreen(controlador: _miCola)));
+        // "Agregar canciones" closes the queue: opened from Home, it must land on the search.
+        if (agregar == true && mounted) _go(_indiceMusica);
     }
 
     Future<void> _restaurarParty() async {
@@ -170,6 +172,7 @@ class _MainShellState extends State<MainShell> {
 
     void _go(int index) => setState(() => _selectedIndex = index);
 
+    static const _indiceMusica = 1;
     static const _indiceAmigos = 3;
 
     // The friends tab shows how many requests and invitations wait for an answer.
