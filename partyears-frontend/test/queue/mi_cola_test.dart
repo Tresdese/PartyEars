@@ -116,6 +116,20 @@ void main() {
         expect(abiertos.last, 'recurso-2-original');
     });
 
+    test('si el servidor ya avanzó sin que la app lo supiera, la siguiente acción se resincroniza', () async {
+        await llenar();
+        await controlador.alternar();
+        // The song's end reached the server but its answer never came back.
+        await servicio.terminada(controlador.reproduccion.elementoId!);
+
+        await controlador.alternar();
+
+        expect(controlador.error, isNull);
+        expect(controlador.sonando, isTrue);
+        expect(abiertos, ['recurso-1-original', 'recurso-2-original']);
+        expect(controlador.pendientes.map((e) => e.recursoAudioId), ['recurso-3-instrumental']);
+    });
+
     test('saltar empieza la siguiente pendiente', () async {
         await llenar();
         await controlador.alternar();

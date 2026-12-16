@@ -11,6 +11,12 @@ on:
   pull_request:
     branches: [main, staging]
 
+# A newer push to the same branch cancels the run in progress: otherwise the older run can finish
+# last and overwrite the release with older packages.
+concurrency:
+  group: paquetes-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   FLUTTER_VERSION: 3.47.9
   # The TURN password ends up inside the APK anyway; the secret only keeps it out of git.
@@ -187,9 +193,7 @@ jobs:
       - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}
-          NOTAS: >-
-            Servidor: https://tresdesevpn.ddns.net:8443 (predeterminado).
-            En la misma red que el servidor, elige 192.168.1.75 en el menú ⋮.
+          NOTAS: "Servidor: https://tresdesevpn.ddns.net:8443 (predeterminado)."
         run: |
           if [ "$GITHUB_REF_NAME" = main ]; then
             gh release create "paquetes-${{ github.run_number }}" PartyEars-* \

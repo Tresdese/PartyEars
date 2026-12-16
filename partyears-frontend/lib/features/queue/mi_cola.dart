@@ -273,6 +273,22 @@ class ControladorMiCola extends ChangeNotifier {
         ]);
     }
 
+    // The server's current song is not the one playing here: a lost response (it advanced the
+    // queue but the app never heard) or another device. Not CANCION_EN_CURSO: the same song would
+    // play again and end again.
+    static const _desincronizada = {'ELEMENTO_NO_ACTUAL', 'REPRODUCCION_EN_CURSO'};
+
+    /// Adopts what the server says is playing instead of staying stuck on every press.
+    Future<void> _resincronizar() async {
+        try {
+            final actual = await _servicio.consultar();
+            await _aplicar(actual.reproduccion ?? EstadoReproduccion.detenida);
+            error = null;
+        } on ApiException {
+            // Still unreachable: the original message stays and the next press tries again.
+        }
+    }
+
     Future<void> _intentar(Future<void> Function() accion) async {
         if (_cerrado) return;
         ocupado = true;
@@ -288,6 +304,8 @@ class ControladorMiCola extends ChangeNotifier {
                 } on ApiException {
                     // The message already tells the user to try again.
                 }
+            } else if (_desincronizada.contains(e.codigo)) {
+                await _resincronizar();
             }
         } finally {
             ocupado = false;
