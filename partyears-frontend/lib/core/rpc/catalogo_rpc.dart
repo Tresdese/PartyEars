@@ -17,7 +17,8 @@ class CatalogoRpc {
   static ClientChannel? _canal;
   static String? _baseDelCanal;
 
-  static const _tiempoLimite = Duration(seconds: 15);
+  // Short: on a network that blocks gRPC, CatalogoService falls back to REST after this wait.
+  static const _tiempoLimite = Duration(seconds: 5);
 
   // gRPC status → the contract's HTTP status, as the server maps them (servidor.py).
   static const _estados = {

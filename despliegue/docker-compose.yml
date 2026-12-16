@@ -116,6 +116,43 @@ services:
     <<: *servicio
     command: ["music-grpc"]
 
+  # TURN over TCP only: the school network blocks UDP, so voice there must be relayed (contrato
+  # 6.1). Reached on 3478 (router) and on 443 through OpenVPN's port-share. The relay sits on
+  # the LAN IP with no external IP: two relayed clients then meet inside this machine, since the
+  # router does not hairpin to its public address.
+  # shortcut: fixed credentials baked into the app (PARTYEARS_TURN_CLAVE); issue temporary ones
+  # from the backend (coturn use-auth-secret) before anyone outside the class gets the APK.
+  turn:
+    image: coturn/coturn:4
+    network_mode: host
+    restart: always
+    logging: *registro
+    command:
+      - --listening-ip=192.168.1.75
+      - --listening-ip=127.0.0.1
+      - --listening-port=3478
+      - --relay-ip=192.168.1.75
+      - --min-port=49160
+      - --max-port=49200
+      - --no-udp
+      - --no-tls
+      - --no-tcp-relay
+      - --fingerprint
+      - --lt-cred-mech
+      - --realm=partyears
+      - --user=${TURN_USUARIO:?falta en despliegue/.env}:${TURN_CLAVE:?falta en despliegue/.env}
+      # Relays only to the internet and to this machine's own relays, never to the rest of the
+      # LAN, Docker or the VPNs: the password ships in the APK (loopback is refused by default).
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --allowed-peer-ip=192.168.1.75
+      # 6 people in a mesh use 30 allocations; one voice stream is ~6 KB/s.
+      - --total-quota=60
+      - --user-quota=60
+      - --max-bps=25000
+      - --log-file=stdout
+
   proxy:
     image: caddy:2
     network_mode: host

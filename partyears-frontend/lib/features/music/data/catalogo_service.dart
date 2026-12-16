@@ -1,5 +1,6 @@
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/rpc/catalogo_rpc.dart';
 
 class VarianteAudio {
@@ -100,15 +101,27 @@ class CatalogoService {
 
     final ApiClient _api;
 
-    CatalogoRpc? get _rpc {
+    // Some networks (the school's) let REST through but block gRPC: after one failure to reach
+    // it, the same data comes from REST (contrato 3.1 y 3.2).
+    // shortcut: stays on REST until the app restarts; reset it on network change if that matters.
+    static bool _grpcBloqueado = false;
+
+    /// gRPC si se puede; null si este cliente no lo usa o no se alcanza, para ir por REST.
+    Future<T?> _porGrpc<T>(Future<T> Function(CatalogoRpc rpc) llamada) async {
         final api = _api;
-        return api is HttpApiClient ? CatalogoRpc(api) : null;
+        if (api is! HttpApiClient || _grpcBloqueado) return null;
+        try {
+            return await llamada(CatalogoRpc(api));
+        } on ApiException catch (e) {
+            if (e.codigo != ApiException.sinConexion && e.codigo != ApiException.tiempoAgotado) rethrow;
+            _grpcBloqueado = true;
+            return null;
+        }
     }
 
     Future<PaginaCatalogo> buscarPagina(String texto, {int pagina = 1}) async {
-        final rpc = _rpc;
-        if (rpc != null) {
-            final p = await rpc.buscar(texto, pagina);
+        final p = await _porGrpc((rpc) => rpc.buscar(texto, pagina));
+        if (p != null) {
             return PaginaCatalogo(
                 resultados: [
                     for (final c in p.resultados)
@@ -131,9 +144,8 @@ class CatalogoService {
     }
 
     Future<DetalleRecurso> detalle(String recursoAudioId) async {
-        final rpc = _rpc;
-        if (rpc != null) {
-            final r = await rpc.recurso(recursoAudioId);
+        final r = await _porGrpc((rpc) => rpc.recurso(recursoAudioId));
+        if (r != null) {
             return DetalleRecurso(
                 recursoAudioId: r.recursoAudioId,
                 tipo: r.tipo,
