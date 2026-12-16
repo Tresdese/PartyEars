@@ -299,6 +299,7 @@ class _LoginForm extends StatefulWidget {
 class _LoginFormState extends State<_LoginForm> {
   final _correo = TextEditingController();
   final _contrasena = TextEditingController();
+  bool _verContrasena = false;
   bool get _enviando => _iniciandoSesion.value;
 
   @override
@@ -357,27 +358,21 @@ class _LoginFormState extends State<_LoginForm> {
             decoration: const InputDecoration(hintText: 'tu@correo.com'),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              const Expanded(child: Text('Contraseña', style: labelStyle)),
-              TextButton(
-                onPressed: () => _showPending(
-                  context,
-                  'Recuperar contraseña todavía no está disponible',
-                ),
-                child: const Text(
-                  '¿La olvidaste?',
-                  style: TextStyle(fontSize: 12),
-                ),
-              ),
-            ],
-          ),
+          const Text('Contraseña', style: labelStyle),
+          const SizedBox(height: 8),
           TextField(
             controller: _contrasena,
-            obscureText: true,
+            obscureText: !_verContrasena,
             autofillHints: const [AutofillHints.password],
             onSubmitted: (_) => _enviando ? null : _entrar(),
-            decoration: const InputDecoration(hintText: '••••••••'),
+            decoration: InputDecoration(
+              hintText: '••••••••',
+              suffixIcon: IconButton(
+                tooltip: _verContrasena ? 'Ocultar contraseña' : 'Ver contraseña',
+                icon: Icon(_verContrasena ? Icons.visibility_off : Icons.visibility),
+                onPressed: () => setState(() => _verContrasena = !_verContrasena),
+              ),
+            ),
           ),
           const SizedBox(height: 24),
           FilledButton(
