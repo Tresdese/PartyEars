@@ -35,8 +35,7 @@ class RelojServidor {
 
 /// Cuánto tarda en sonar el altavoz de este dispositivo lo que el reproductor ya reprodujo.
 ///
-/// Not measured, since that needs the microphone, and no longer in the profile: it stays at the
-/// value saved on the device (0 unless set by an older version). Android
+/// Set by hand in the profile instead of measured: measuring needs the microphone. Android
 /// adds 100-300 ms and Bluetooth more, so without it the phone sounds behind the PC.
 class RetrasoAudio {
     static const _clave = 'partyears.retraso_audio_ms';
