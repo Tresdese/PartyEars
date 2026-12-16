@@ -4,7 +4,7 @@ Frontend de **PartyEars** desarrollado con **Dart y Flutter**, organizado por m�
 
 Esta guía explica cómo preparar el entorno, descargar el repositorio y ejecutar la aplicación en **Windows**, **Linux** o un **dispositivo Android**.
 
-> **Estado actual:** el frontend es un prototipo modular. Las pantallas y la navegación de demostración no implican que la autenticación, la reproducción de música, la sincronización de parties o el chat de voz estén conectados al backend.
+> **Estado actual:** la app usa el servidor real: cuentas, catálogo, cola individual, party sincronizada, chat (P-05A) y sala de voz (P-05B, WebRTC entre los dispositivos, ver contrato 6.1).
 
 ## Requisitos
 
@@ -92,9 +92,12 @@ Instala las herramientas de compilación:
 
 ```bash
 sudo apt update
-sudo apt install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev
+sudo apt install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev libmpv-dev \
+    libsecret-1-dev libjsoncpp-dev
 flutter doctor -v
 ```
+
+El reproductor (`media_kit`) usa **libmpv**: `libmpv-dev` se necesita para compilar y `libmpv2` (o el paquete `mpv`) para ejecutar la app. En Windows y Android la librería viene incluida en la compilación. `libsecret-1-dev` y `libjsoncpp-dev` los pide el guardado seguro del token (`flutter_secure_storage`).
 
 Compila el destino Linux **desde Linux** y el destino Windows **desde Windows**.
 
@@ -184,11 +187,69 @@ flutter run -d chrome
 
 Añadir `web/` es una decisión de proyecto que debe versionarse y coordinarse; no es un paso obligatorio de instalación.
 
+### Pruebas del reproductor
+
+Las pruebas del reproductor corren la app real con libmpv y un servidor local que imita el audio de `music` (rangos HTTP y token en la cabecera):
+
+```bash
+flutter test integration_test/reproductor_test.dart -d linux
+```
+
+En Windows, cambia `-d linux` por `-d windows`.
+
+La prueba de punta a punta de la party (T-55) usa los servicios reales: levanta `party` (8003), `queue` (8004) y `music` (8002) con al menos 4 canciones en el catálogo, más los servidores gRPC de `party` y `music` (`./partyearsBackend.sh todos` los arranca todos), y pasa dos tokens de usuarios distintos firmados con la clave de desarrollo. Cada corrida necesita usuarios nuevos, porque un usuario solo puede estar en una party a la vez:
+
+```bash
+flutter test integration_test/party_e2e_test.dart -d linux \
+  --dart-define=TOKEN_ANFITRION=<jwt> --dart-define=TOKEN_MIEMBRO=<jwt>
+```
+
+Sin los tokens, la prueba se omite.
+
+La de la sala de voz (T-58) necesita `party` (8003) y `streaming` (8005), con los mismos dos tokens: dos clientes entran, se conectan por WebRTC y el anfitrión silencia y bloquea al otro.
+
+```bash
+flutter test integration_test/voz_e2e_test.dart -d linux \
+  --dart-define=TOKEN_ANFITRION=<jwt> --dart-define=TOKEN_MIEMBRO=<jwt>
+```
+
 ### Durante la ejecución
 
 - En la terminal donde corre `flutter run`, presiona **`r`** para **Hot Reload**.
 - Presiona **`R`** para **Hot Restart**.
 - Presiona **`q`** para salir, o **Ctrl + C** para detener la ejecución.
+
+### Generar los paquetes para repartir (T-61)
+
+Cada paquete se genera en su propia plataforma: Windows en Windows, y Linux y Android en Linux (o Android también en Windows). `PARTYEARS_SIMULADO=false` asegura que la app use el servidor real y no el backend falso en memoria de las pruebas, donde las cuentas y canciones desaparecen al cerrarla. `PARTYEARS_HOST` es el servidor con el que abre la app la primera vez; quien la use puede cambiarlo con el botón **⋮** de la esquina de la pantalla de inicio de sesión.
+
+```bash
+SERVIDOR=https://tresdesevpn.ddns.net:8443
+
+# Linux: carpeta portable comprimida
+flutter build linux --release --dart-define=PARTYEARS_SIMULADO=false --dart-define=PARTYEARS_HOST=$SERVIDOR
+tar -czf PartyEars-linux-x64.tar.gz -C build/linux/x64/release bundle
+
+# Android: APK para instalar directo en el teléfono
+flutter build apk --release --dart-define=PARTYEARS_SIMULADO=false --dart-define=PARTYEARS_HOST=$SERVIDOR
+cp build/app/outputs/flutter-apk/app-release.apk PartyEars-android.apk
+```
+
+```powershell
+# Windows (PowerShell)
+flutter build windows --release --dart-define=PARTYEARS_SIMULADO=false --dart-define=PARTYEARS_HOST=https://tresdesevpn.ddns.net:8443
+Compress-Archive build\windows\x64\runner\Release\* PartyEars-windows-x64.zip
+```
+
+Al fusionar en `main`, GitHub Actions (`.github/workflows/paquetes.yml`) genera los tres paquetes y los publica como un *release* del repositorio; también se puede lanzar a mano desde la pestaña Actions. Para que cada APK se pueda instalar encima del anterior, todos deben firmarse con la misma llave: guarda tu `debug.keystore` como el secreto `ANDROID_DEBUG_KEYSTORE` del repositorio (en Windows: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.android\debug.keystore")) | gh secret set ANDROID_DEBUG_KEYSTORE`). Así los APK de GitHub y los de tu PC son la misma app.
+
+Para usarlos:
+
+- **Linux:** descomprimir y ejecutar `bundle/partyears_frontend`. El equipo necesita `libmpv2`, `libsecret-1-0`, `libjsoncpp` y GTK 3 (`sudo apt install libmpv2 libsecret-1-0 libjsoncpp26 libgtk-3-0`).
+- **Windows:** descomprimir y ejecutar `partyears_frontend.exe`. No necesita instalar nada más.
+- **Android:** copiar el APK al teléfono y abrirlo; Android pide permitir la instalación de fuentes desconocidas. El APK va firmado con la llave de depuración, así que sirve para instalarlo a mano, no para publicarlo en una tienda.
+
+El paquete de la app es `mx.uv.partyears`. Un teléfono con una compilación anterior (`com.example.partyears_frontend`) la ve como otra app: hay que desinstalar la vieja y volver a iniciar sesión.
 
 ## 5. Estructura modular del código
 
@@ -218,6 +279,9 @@ lib/
     ├── queue/
     │   └── presentation/queue_screen.dart
     ├── voice/
+    │   ├── data/voz_service.dart
+    │   ├── par_voz.dart
+    │   ├── sesion_voz.dart
     │   └── presentation/voice_screen.dart
     └── profile/
         └── presentation/profile_screen.dart
@@ -235,14 +299,13 @@ Al añadir funcionalidades reales, cada módulo podrá incorporar sus propias ca
 
 El backend Django se encuentra en `../partyears-backend/`; sigue **su propio `README.md`** para instalar Python, dependencias, variables de entorno, PostgreSQL y ejecutar el servidor.
 
-**Actualmente el prototipo Flutter funciona de forma local y no necesita iniciar Django** para mostrar las ventanas de demostración. Cuando se integre la API, el equipo deberá documentar los endpoints y la forma de configurar la URL del servidor.
+La app se conecta al servidor que se elige con el botón **⋮** de la esquina de la pantalla de inicio de sesión (`localhost`, `tresdesevpn.ddns.net:8443`, `192.168.1.75:8443` o una dirección personalizada): la IP de una PC de desarrollo (HTTP, un puerto por servicio) o la dirección del servidor desplegado: `https://tresdesevpn.ddns.net:8443` desde internet y `https://192.168.1.75:8443` desde su red local o la VPN (ver `../despliegue/README.md`). El valor inicial sale de `--dart-define=PARTYEARS_HOST=...`, y si no se da es `localhost`. Con `--dart-define=PARTYEARS_SIMULADO=true` la app usa un backend falso en memoria, sin servidor; lo que se haga ahí (cuentas incluidas) se pierde al cerrarla. Los endpoints están en `../docs/contrato-api.md`.
 
 Ten en cuenta que:
 
 - `localhost` dentro de Android se refiere al **teléfono**, no al equipo que ejecuta Django.
 - Para probar desde un teléfono en la misma red, se utilizará una dirección alcanzable del servidor y Django deberá aceptar las conexiones correspondientes.
 - El frontend **no debe conectarse directamente a PostgreSQL** ni incluir contraseñas, tokens permanentes o claves privadas en el código fuente.
-- **No existe todavía una variable `API_BASE_URL` implementada en el prototipo**: no basta con añadir un `.env` o un parámetro para que se conecte automáticamente.
 
 ## 7. Flujo de trabajo para colaboradores
 

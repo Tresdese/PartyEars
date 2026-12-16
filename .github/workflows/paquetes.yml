@@ -1,0 +1,214 @@
+name: Paquetes
+
+# Every merge to main builds the Linux, Android and Windows packages and publishes them as a
+# public release (T-61). Every merge to staging replaces a draft release, which only people with
+# write access can see. First the tests of every backend service and of the client run: if any
+# fails, nothing is built or published. A pull request runs the tests and builds, but publishes nothing.
+on:
+  push:
+    branches: [main, staging]
+  workflow_dispatch:
+  pull_request:
+    branches: [main, staging]
+
+# A newer push to the same branch cancels the run in progress: otherwise the older run can finish
+# last and overwrite the release with older packages.
+concurrency:
+  group: paquetes-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.47.9
+  # The TURN password ends up inside the APK anyway; the secret only keeps it out of git.
+  DEFINES: --dart-define=PARTYEARS_SIMULADO=false --dart-define=PARTYEARS_HOST=https://tresdesevpn.ddns.net:8443 --dart-define=PARTYEARS_TURN_CLAVE=${{ secrets.PARTYEARS_TURN_CLAVE }}
+
+defaults:
+  run:
+    working-directory: partyears-frontend
+
+jobs:
+  backend:
+    name: pruebas ${{ matrix.servicio }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {servicio: auth, app: users}
+          - {servicio: music, app: music}
+          - {servicio: party, app: parties}
+          - {servicio: queue, app: musicqueue}
+          - {servicio: streaming, app: streaming}
+          - {servicio: logs, app: logs}
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pruebas
+          # No password at all: the database lives only for this job and listens only inside the runner.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: partyears-backend
+    # Every port, not only its own: queue and streaming load party's settings too.
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings.${{ matrix.servicio }}
+      SECRET_KEY: solo-pruebas
+      DB_USER: pruebas
+      DB_PASSWORD: ''
+      DB_HOST: 127.0.0.1
+      AUTH_DB_PORT: 5432
+      MUSIC_DB_PORT: 5432
+      PARTY_DB_PORT: 5432
+      QUEUE_DB_PORT: 5432
+      STREAMING_DB_PORT: 5432
+      LOGS_DB_PORT: 5432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: partyears-backend/requirements.lock
+      - name: Dependencias
+        run: pip install --require-hashes --only-binary ':all:' --no-deps -r requirements.lock
+      - name: Pruebas
+        run: python manage.py test apps.${{ matrix.app }} --noinput
+
+  cliente:
+    name: pruebas cliente
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      # Infos do not fail it (there are old ones in mi_cola.dart); warnings and errors do.
+      - name: Análisis
+        run: flutter analyze --no-fatal-infos
+      - name: Pruebas
+        run: flutter test
+
+  linux:
+    needs: [backend, cliente]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Dependencias de Linux
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev libsecret-1-dev libjsoncpp-dev
+      - name: Linux
+        run: |
+          flutter build linux --release $DEFINES
+          tar -czf PartyEars-linux-x64.tar.gz -C build/linux/x64/release bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: partyears-frontend/PartyEars-linux-x64.tar.gz
+
+  android:
+    needs: [backend, cliente]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Llave fija para firmar el APK
+        env:
+          LLAVE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        # Without it every run signs with a new key, and Android refuses to update over the old APK.
+        run: |
+          if [ -n "$LLAVE" ]; then mkdir -p ~/.android && echo "$LLAVE" | base64 -d > ~/.android/debug.keystore; fi
+      - name: Android
+        run: |
+          flutter build apk --release $DEFINES
+          cp build/app/outputs/flutter-apk/app-release.apk PartyEars-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: partyears-frontend/PartyEars-android.apk
+
+  windows:
+    needs: [backend, cliente]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      # From git instead of subosito/flutter-action: the Windows runner has no unzip for its download.
+      - name: Flutter
+        shell: pwsh
+        working-directory: .
+        run: |
+          git clone --depth 1 --branch $env:FLUTTER_VERSION https://github.com/flutter/flutter.git C:\flutter
+          "C:\flutter\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Windows
+        shell: pwsh
+        run: |
+          flutter build windows --release $env:DEFINES.Split(' ')
+          # The Visual C++ runtime next to the exe: without it the app does not open on a PC that never installed it.
+          Copy-Item C:\Windows\System32\msvcp140.dll, C:\Windows\System32\vcruntime140.dll, C:\Windows\System32\vcruntime140_1.dll build\windows\x64\runner\Release\
+          Compress-Archive build\windows\x64\runner\Release\* PartyEars-windows-x64.zip
+      - name: Instalador
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version: ([^+\s]+)').Matches[0].Groups[1].Value
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DVersion=$version" windows\instalador.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            partyears-frontend/PartyEars-windows-x64.zip
+            partyears-frontend/PartyEars-windows-x64-instalador.exe
+
+  release:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging'
+    needs: [linux, android, windows]
+    concurrency: release-${{ github.ref }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTAS: >-
+            Servidor: https://tresdesevpn.ddns.net:8443 (predeterminado).
+            En la misma red que el servidor, elige 192.168.1.75 en el menú ⋮.
+        run: |
+          if [ "$GITHUB_REF_NAME" = main ]; then
+            gh release create "paquetes-${{ github.run_number }}" PartyEars-* \
+              --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+              --title "PartyEars (${GITHUB_SHA::7})" \
+              --notes "Paquetes de main en ${GITHUB_SHA::7}. $NOTAS"
+          else
+            # One draft, replaced each time. Its tag is not "staging" so it never clashes with the branch.
+            gh api "repos/${{ github.repository }}/releases" --paginate \
+              --jq '.[] | select(.draft and .tag_name == "prueba-staging") | .id' |
+              xargs -r -I{} gh api -X DELETE "repos/${{ github.repository }}/releases/{}"
+            gh release create prueba-staging PartyEars-* --draft \
+              --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+              --title "PartyEars staging (${GITHUB_SHA::7})" \
+              --notes "Prueba interna de staging en ${GITHUB_SHA::7}. No publicar. $NOTAS"
+          fi

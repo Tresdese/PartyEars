@@ -1,0 +1,169 @@
+# Backend in containers (T-22): the same processes as the systemd units, one container each.
+# From the repo root, with partyears-backend/.env written by generar-env.sh:
+#   docker compose -f despliegue/docker-compose.yml up -d --build
+# The databases, Redis and RabbitMQ keep running in their own containers, as before.
+#
+# Host network instead of a bridge: every process keeps listening on 127.0.0.1, the same
+# ports as with systemd, so .env and the Caddyfile do not change and nothing but Caddy's
+# :8443 is reachable from outside (RNF-05).
+x-servicio: &servicio
+  image: partyears-backend
+  # Built only by auth: when every service named the build, compose built them all at once and
+  # they collided exporting the same image. Never pulled: no such image exists on Docker Hub.
+  pull_policy: never
+  network_mode: host
+  restart: always
+  logging: &registro
+    # Docker keeps container logs without limit by default: 24 containers would fill the disk.
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+  volumes:
+    - ../partyears-backend/.env:/app/partyears-backend/.env:ro
+    - ../partyears-backend/claves:/app/partyears-backend/claves:ro
+    # Same path inside as outside: MUSIC_MEDIA_ROOT in .env points to it.
+    - ${PARTYEARS_MUSICA:-/mnt/datos/partyears/musica}:${PARTYEARS_MUSICA:-/mnt/datos/partyears/musica}:ro
+
+services:
+  auth:
+    <<: *servicio
+    build:
+      context: ..
+      dockerfile: partyears-backend/Dockerfile
+    pull_policy: missing
+    command: ["auth"]
+
+  auth-2:
+    <<: *servicio
+    command: ["auth-2"]
+
+  auth-3:
+    <<: *servicio
+    command: ["auth-3"]
+
+  auth-4:
+    <<: *servicio
+    command: ["auth-4"]
+
+  music:
+    <<: *servicio
+    command: ["music"]
+
+  music-2:
+    <<: *servicio
+    command: ["music-2"]
+
+  music-3:
+    <<: *servicio
+    command: ["music-3"]
+
+  music-4:
+    <<: *servicio
+    command: ["music-4"]
+
+  party:
+    <<: *servicio
+    command: ["party"]
+
+  party-2:
+    <<: *servicio
+    command: ["party-2"]
+
+  party-3:
+    <<: *servicio
+    command: ["party-3"]
+
+  party-4:
+    <<: *servicio
+    command: ["party-4"]
+
+  queue:
+    <<: *servicio
+    command: ["queue"]
+
+  queue-2:
+    <<: *servicio
+    command: ["queue-2"]
+
+  queue-3:
+    <<: *servicio
+    command: ["queue-3"]
+
+  queue-4:
+    <<: *servicio
+    command: ["queue-4"]
+
+  streaming:
+    <<: *servicio
+    command: ["streaming"]
+
+  party-eventos:
+    <<: *servicio
+    command: ["party-eventos"]
+
+  queue-eventos:
+    <<: *servicio
+    command: ["queue-eventos"]
+
+  logs-eventos:
+    <<: *servicio
+    command: ["logs-eventos"]
+
+  party-grpc:
+    <<: *servicio
+    command: ["party-grpc"]
+
+  music-grpc:
+    <<: *servicio
+    command: ["music-grpc"]
+
+  # TURN over TCP only: the school network blocks UDP, so voice there must be relayed (contrato
+  # 6.1). Reached on 3478 (router) and on 443 through OpenVPN's port-share. The relay sits on
+  # the LAN IP with no external IP: two relayed clients then meet inside this machine, since the
+  # router does not hairpin to its public address.
+  # shortcut: fixed credentials baked into the app (PARTYEARS_TURN_CLAVE); issue temporary ones
+  # from the backend (coturn use-auth-secret) before anyone outside the class gets the APK.
+  turn:
+    image: coturn/coturn:4
+    network_mode: host
+    restart: always
+    logging: *registro
+    command:
+      - --listening-ip=192.168.1.75
+      - --listening-ip=127.0.0.1
+      - --listening-port=3478
+      - --relay-ip=192.168.1.75
+      - --min-port=49160
+      - --max-port=49200
+      - --no-udp
+      - --no-tls
+      - --no-tcp-relay
+      - --fingerprint
+      - --lt-cred-mech
+      - --realm=partyears
+      - --user=${TURN_USUARIO:?falta en despliegue/.env}:${TURN_CLAVE:?falta en despliegue/.env}
+      # Relays only to the internet and to this machine's own relays, never to the rest of the
+      # LAN, Docker or the VPNs: the password ships in the APK (loopback is refused by default).
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --allowed-peer-ip=192.168.1.75
+      # 6 people in a mesh use 30 allocations; one voice stream is ~6 KB/s.
+      - --total-quota=60
+      - --user-quota=60
+      - --max-bps=25000
+      - --log-file=stdout
+
+  proxy:
+    image: caddy:2
+    network_mode: host
+    restart: always
+    logging: *registro
+    # The host user instead of root: the CA folder is its own (0700), and files root wrote there
+    # would break Caddy under systemd if we ever go back to it.
+    user: "1000:1000"
+    environment:
+      XDG_CONFIG_HOME: /tmp
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The same CA the app ships (assets/partyears-ca.crt): Caddy's data from the host.
+      - ${CADDY_DATOS:-${HOME}/.local/share/caddy}:/data/caddy

@@ -1,12 +1,3 @@
-"""
-Configuración común a todos los servicios de PartyEars.
-
-Cada servicio tiene su propio módulo (auth.py, music.py, ...) que importa
-este archivo, agrega su app y apunta a su propia base de datos. Se elige con:
-
-    DJANGO_SETTINGS_MODULE=config.settings.<servicio> python manage.py ...
-"""
-
 import os
 from pathlib import Path
 
@@ -15,7 +6,8 @@ from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 
-# shortcut: no soporta comillas ni escapes en .env; usar python-dotenv si se necesitan.
+# Own loader instead of python-dotenv to avoid a dependency for a few lines; it does not
+# support quotes or escapes in .env values.
 def _load_env(path):
     if not path.exists():
         return
@@ -37,30 +29,38 @@ def env(name):
 
 
 def database(service):
-    """Base y rol propios del servicio; cada base vive en su propio contenedor (ver DECISIONES.md)."""
+    # Dev uses a personal account instead of the <service>_svc password: the server switches
+    # to the service role on connect, so table ownership matches production.
+    if os.environ.get('DB_USER'):
+        user, password = os.environ['DB_USER'], env('DB_PASSWORD')
+    else:
+        user, password = f'{service}_svc', env(f'{service.upper()}_DB_PASSWORD')
     return {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
             'NAME': f'partyears_{service}',
-            'USER': f'{service}_svc',
-            'PASSWORD': env(f'{service.upper()}_DB_PASSWORD'),
+            'USER': user,
+            'PASSWORD': password,
             'HOST': env('DB_HOST'),
             'PORT': env(f'{service.upper()}_DB_PORT'),
         }
     }
 
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-sh=wos8z2mwc1ivff@^@$e*p=_!!i^t5r$7$tu(2ymu^pyj=s2'
+SECRET_KEY = env('SECRET_KEY')
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Off unless .env asks for it: with DEBUG on, any error shows the traceback and settings to the client.
+DEBUG = os.environ.get('DEBUG', '').lower() == 'true'
 
-ALLOWED_HOSTS = []
+# From .env instead of a fixed list: each PC and the server are reached by a different IP.
+# localhost always instead of only when the list is empty: Django drops it once any host is set.
+ALLOWED_HOSTS = ['localhost', '127.0.0.1', '[::1]'] + [
+    h.strip() for h in os.environ.get('ALLOWED_HOSTS', '').split(',') if h.strip()
+]
 
 
-# Sin admin ni sesiones: solo el servicio auth los usa (ver auth.py).
-# django.contrib.auth se queda en todos porque DRF lo necesita para AnonymousUser.
+# No admin or sessions here: only the auth service uses them (see auth.py).
+# django.contrib.auth stays in every service because DRF needs it for AnonymousUser.
 INSTALLED_APPS = [
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -123,3 +123,17 @@ USE_TZ = True
 STATIC_URL = 'static/'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# In base instead of party: auth also uses Redis, to tell the others which sessions it closed
+# (apps/users/revocacion.py). The cache is shared by every service through the same Redis.
+if os.environ.get('REDIS_URL'):
+    # redis-py 8 defaults socket_timeout to 5 s, the same as channels_redis' blocking read
+    # (BZPOPMIN, 5 s): every idle party dropped its WebSockets. The timeout must exceed it.
+    CHANNEL_LAYERS = {'default': {'BACKEND': 'channels_redis.core.RedisChannelLayer',
+                                  'CONFIG': {'hosts': [{'address': os.environ['REDIS_URL'],
+                                                        'socket_timeout': 15}]}}}
+    # One client per process instead of one per request: see config/cache.py.
+    CACHES = {'default': {'BACKEND': 'config.cache.RedisCacheCompartida',
+                          'LOCATION': os.environ['REDIS_URL']}}
+else:
+    CHANNEL_LAYERS = {'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer'}}

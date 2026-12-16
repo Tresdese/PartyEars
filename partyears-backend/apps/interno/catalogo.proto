@@ -1,0 +1,63 @@
+// Catálogo de música por gRPC para los clientes (el audio sigue por HTTP: el reproductor
+// necesita una URL con Range). Caddy publica solo este servicio; los de partyears.proto
+// quedan dentro del servidor.
+// Tras cambiarlo, desde partyears-backend:
+//   venv/bin/python -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. apps/interno/catalogo.proto
+//   y desde partyears-frontend:
+//   ../partyears-backend/venv/bin/python -m grpc_tools.protoc -I../partyears-backend --dart_out=grpc:lib/core/rpc ../partyears-backend/apps/interno/catalogo.proto
+//   (con dart y protoc-gen-dart de "dart pub global activate protoc_plugin" en el PATH)
+syntax = "proto3";
+
+package partyears.catalogo;
+
+// El token del usuario va en los metadatos "authorization" ("Bearer <token>"), como en REST.
+
+service Catalogo {
+    // Contrato 3.1.
+    rpc BuscarCanciones(Busqueda) returns (PaginaCanciones);
+    // Contrato 3.2.
+    rpc ConsultarRecurso(ConsultaRecurso) returns (DetalleRecurso);
+}
+
+message Busqueda {
+    string q = 1;
+    int32 pagina = 2;
+}
+
+message Artista {
+    string id = 1;
+    string nombre = 2;
+}
+
+message Variante {
+    string recurso_audio_id = 1;
+    string tipo = 2;
+    bool disponible = 3;
+}
+
+message Cancion {
+    string id = 1;
+    string titulo = 2;
+    int64 duracion_ms = 3;
+    repeated Artista artistas = 4;
+    repeated Variante variantes = 5;
+}
+
+message PaginaCanciones {
+    repeated Cancion resultados = 1;
+    int32 pagina = 2;
+    int32 total_paginas = 3;
+    int32 total = 4;
+}
+
+message ConsultaRecurso {
+    string recurso_audio_id = 1;
+}
+
+message DetalleRecurso {
+    string recurso_audio_id = 1;
+    string tipo = 2;
+    bool disponible = 3;
+    int64 duracion_ms = 4;
+    Cancion cancion = 5;
+}
